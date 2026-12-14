@@ -27,16 +27,17 @@ class ClassicPlayerState(BoardState):
 
 class ClassicPlayer:
     #====================初始化====================
-    def __init__(self, state: ClassicPlayerState, mode: str):
+    def __init__(self, state: ClassicPlayerState, mode: str, forget: Forget = None):
         self.state = state
+        self.size = state.size
         self.mode = mode
+        self.forget = forget if forget else Forget(self.size, 2*self.size, 0, 0)
 
     #====================操作====================
 
     #选择卡牌
     def choose_first(self, candidates: tuple[int, ...]) -> int:
         pass
-
     def choose_second(self, position_first: int, value_first: int, candidates: tuple[int, ...]) -> int:
         pass
 
@@ -45,15 +46,31 @@ class ClassicPlayer:
         self.state.update_first(position_first, value_first)
     def observe_second(self, position_first: int, position_second: int, value_second: int) -> None:
         self.state.update_second(position_first, position_second, value_second)
+        self.forget.update(position_first, position_second)
 
     #移除已配对牌组
     def remove(self, position_first: int, position_second: int) -> None:
         self.state.remove(position_first, position_second)
+        self.forget.pop(position_first)
+        self.forget.pop(position_second)
+
+    #丢弃失效记忆
+    def update_memory(self) -> None:
+        for position in range(1, 2*self.state.size+1):
+            if not self.forget.memories[position]:
+                if self.state.par[position] == position:
+                    self.state.forget(position)
+                else:
+                    partner = self.state.par[position]
+                    self.state.forget(position)
+                    self.state.forget(partner)
 
     #结束回合
     def finish_turn(self, position_first: int, position_second: int, matched: bool) -> None:
         if matched:
             self.remove(position_first, position_second)
+        self.update_memory()
+        
 
 class ClassicIOPlayer(ClassicPlayer):
     #====================初始化====================

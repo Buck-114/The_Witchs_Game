@@ -350,7 +350,7 @@ class Forget:
 
     def pop(self, position: int) -> None:
         if self.types[position] == "long":
-            self.slots_cnt += 1
+            self.slots_cnt -= 1
         self.memories[position] = False
         self.types[position] = None
         self.times[position] = 0
@@ -359,7 +359,7 @@ class Forget:
         for position in range(1, 2*self.size+1):
             if self.memories[position]:
                 if self.types[position] == "long":
-                    continue
+                    pass
                 else:
                     if self.times[position] >= self.limit:
                         self.pop(position)

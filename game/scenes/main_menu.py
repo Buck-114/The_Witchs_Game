@@ -50,13 +50,31 @@ def gradient(size, colors, vertical=False):
 
 class MainMenu(Scene):
     #====================初始化====================
+
+    #场景生命周期
+
     def on_enter(self):
         self.display.adaptive = True
-        self.time = 0.0
-        self.target = 0
-        self.position = 0.0
-        self.stars = [self.create_particle() for _ in range(45)]
-        self.resize()
+        self.down = None
+
+        #首次进入
+        if not hasattr(self, "target"):
+            self.time = 0.0
+            self.target = 0
+            self.position = 0.0
+            self.stars = [self.create_particle() for _ in range(45)]
+            self.resize()
+            return
+
+        #返回主菜单
+        self.time = max(self.time, INTRO)
+        self.position = float(self.target)
+
+        if self.size != self.display.window.get_size():
+            self.resize()
+
+    def on_exit(self):
+        self.down = None
 
     #设计尺寸转换
     def p(self, value: float) -> int:
@@ -352,14 +370,33 @@ class MainMenu(Scene):
                     return k
         return None
 
-    #菜单功能入口
+    #====================菜单功能入口====================
+
     def activate(self):
-        key, name = ITEMS[self.target%len(ITEMS)]
+        key, name = ITEMS[self.target % len(ITEMS)]
+
+        #本地玩法
+        if key in ("solo", "multi"):
+            from .ready import Ready
+
+            self.app.change_scene(Ready(self.app, self, group=key))
+            return
+
+        #联机大厅
+        if key == "online":
+            from .online_lobby import OnlineLobby
+
+            self.app.change_scene(OnlineLobby(self.app, self))
+            return
+
+        #退出游戏
         if key == "quit":
             self.app.running = False
-        else:
-            print(key, name)
+            return
 
+        #其他功能
+        print(key, name)
+        
     def handle_event(self, event):
         if self.size != self.display.window.get_size():
             self.resize()
