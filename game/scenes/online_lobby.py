@@ -6,7 +6,7 @@ from .base import Scene
 from .ready_options import ONLINE_MODES
 from ..config import DESIGN_SIZE, GOLD
 from ..resources import FONTS, image
-from ..widgets.scene_ui import heading
+from ..widgets.scene_ui import heading, divider
 
 
 #====================场景配置====================
@@ -424,79 +424,63 @@ class OnlineLobby(Scene):
             self.draw_text(screen, state, 17, 550, y, color, "midright")
 
     #====================聊天记录绘制====================
-
     def draw_history(self, screen, title="大厅聊天"):
         self.draw_section(screen, title, 525)
-
-        #聊天面板
-        rect = self.history.union(self.field).union(self.send)
-        self.draw_panel(screen, rect)
-
+        #渐隐背景
+        if not hasattr(self, "chat_shade"):
+            shade = pg.Surface((64, 32), pg.SRCALPHA)
+            for x in range(64):
+                for y in range(32):
+                    a = min(1, x/10, (63-x)/10, y/6, (31-y)/6)
+                    shade.set_at((x, y), (17, 4, 32, round(158*a)))
+            self.chat_shade = pg.transform.smoothscale(shade, (580, 260))
+        screen.blit(self.chat_shade, (50, 530))
         #可见消息范围
-        end = len(self.lines) - self.scroll
-        start = max(0, end - CHAT_VISIBLE)
+        end = len(self.lines)-self.scroll
+        start = max(0, end-CHAT_VISIBLE)
         visible = list(self.lines)[start:end]
-
         #聊天内容
         for i, line in enumerate(visible):
-            self.draw_text(screen, line, 18, 118, 579 + i * 34, MUTED)
-
+            self.draw_text(screen, line, 18, 118, 579+i*34, MUTED)
         #滚动提示
         if self.scroll:
             self.draw_text(screen, f"上翻 {self.scroll} 行", 15, 580, 525, GOLD, "midright")
 
-    #====================输入框绘制====================
-
+    #====================聊天输入绘制====================
     def draw_input(self, screen, mouse):
-        #输入框底色
-        self.draw_panel(screen, self.field)
-
-        #焦点提示线
-        if self.typing:
-            start = (self.field.left + 10, self.field.bottom - 2)
-            end = (self.field.right - 10, self.field.bottom - 2)
-            pg.draw.line(screen, GOLD, start, end, 2)
-
-        #发送按钮
+        #输入提示
         hover = self.send.collidepoint(mouse)
-        self.draw_panel(screen, self.send, hover)
-        self.draw_text(screen, "发送", 19, 535, 737, GOLD, "center")
-
+        line = divider(480).copy()
+        line.set_alpha(220 if self.typing else 95)
+        screen.blit(line, self.field.topleft)
+        #发送按钮
+        self.draw_text(screen, "发送", 19, 535, 737, WHITE if hover else GOLD, "center")
         #文字布局
         value, x, cursor_x = self.input_layout()
         y = self.field.centery
         font = self.font(18)
-
         #输入区域裁剪
         clip = screen.get_clip()
         screen.set_clip(self.field.inflate(-28, -8))
-
         #已确认文字
         if self.draft:
             self.draw_text(screen, self.draft, 18, x, y, WHITE)
-
         #输入法组合文字
         if self.composing:
-            start = x + font.size(self.draft)[0]
-            end = start + font.size(self.composing)[0]
-
+            start = x+font.size(self.draft)[0]
+            end = start+font.size(self.composing)[0]
             self.draw_text(screen, self.composing, 18, start, y, GOLD)
-            pg.draw.line(screen, GOLD, (start, y + 14), (end, y + 14), 1)
-
+            pg.draw.line(screen, GOLD, (start, y+14), (end, y+14), 1)
         #占位文字
         if not value and not self.typing:
             self.draw_text(screen, "输入消息…", 18, x, y, MUTED)
-
         #输入光标
         if self.typing:
-            elapsed = pg.time.get_ticks() - self.cursor_time
-            visible = elapsed < 1000 or (elapsed - 1000) % 1600 < 1000
-
+            elapsed = pg.time.get_ticks()-self.cursor_time
+            visible = elapsed < 1000 or (elapsed-1000)%1600 < 1000
             if visible or self.composing:
-                pg.draw.line(screen, GOLD, (cursor_x + 2, y - 11), (cursor_x + 2, y + 11), 2)
-
+                pg.draw.line(screen, GOLD, (cursor_x+2, y-11), (cursor_x+2, y+11), 2)
         screen.set_clip(clip)
-
         #更新输入法位置
         if self.typing:
             self.place_ime()

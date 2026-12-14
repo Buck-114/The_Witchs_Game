@@ -48,6 +48,28 @@ def gradient(size, colors, vertical=False):
         strip = pg.transform.rotate(strip, -90)
     return pg.transform.smoothscale(strip, size)
 
+#====================滚筒公共计算====================
+#平滑滚动
+def wheel_step(pos, target, dt):
+    pos += (target-pos)*(1-math.exp(-14*dt))
+    return target if abs(target-pos) < 0.002 else pos
+#棱面投影
+def wheel_face(d, cy, scale):
+    c, s = math.cos(d*STEP), math.sin(d*STEP)
+    #剔除背向观察者的棱面
+    if (FOCAL+RADIUS)*c <= RADIUS:
+        return
+    #棱面深度
+    depth = FOCAL+RADIUS*(1-c)
+    y = RADIUS*s
+    #上下边界投影
+    top = cy+scale*FOCAL*(y-HALF*c)/(depth-HALF*s)
+    bottom = cy+scale*FOCAL*(y+HALF*c)/(depth+HALF*s)
+    #边缘淡出
+    alpha = max(0, 1-(abs(d)/3.5)**2)
+    if bottom-top >= 1 and alpha:
+        return top, bottom, c, s, alpha
+
 class MainMenu(Scene):
     #====================初始化====================
 
@@ -214,31 +236,18 @@ class MainMenu(Scene):
         pg.draw.polygon(surface, GOLD, points)
         return pg.transform.smoothscale(surface, (size, size))
 
-    #计算可见棱面的投影位置
+    #可见棱面
     def faces(self):
         cx, cy = self.center
         first = math.floor(self.position)
         for k in range(first-3, first+5):
-            #棱面相对于中央的旋转角
-            d = k-self.position
-            a = d*STEP
-            c, s = math.cos(a), math.sin(a)
-            #剔除背向观察者的棱面
-            if (FOCAL+RADIUS)*c <= RADIUS:
-                continue
-            #依次入场
-            enter = self.enter_progress(0.60+0.12*(k-first+3), 0.55)
-            x = cx-round(32*(1-enter)*self.s)
-            #棱面中心的深度和纵坐标
-            depth = FOCAL+RADIUS*(1-c)
-            y = RADIUS*s
-            #上下边界透视投影
-            top = cy+self.s*FOCAL*(y-HALF*c)/(depth-HALF*s)
-            bottom = cy+self.s*FOCAL*(y+HALF*c)/(depth+HALF*s)
-            #边缘逐渐淡出
-            alpha = enter*max(0, 1-(abs(d)/3.5)**2)
-            if bottom-top >= 1 and alpha > 0:
-                yield k, x, top, bottom, c, s, alpha
+            face = wheel_face(k-self.position, cy, self.s)
+            if face:
+                top, bottom, c, s, alpha = face
+                enter = self.enter_progress(0.60+0.12*(k-first+3), 0.55)
+                x = cx-round(32*(1-enter)*self.s)
+                if enter:
+                    yield k, x, top, bottom, c, s, alpha*enter
 
     #由屏幕纵坐标反求棱面局部高度和透视比例
     def inverse(self, y, c, s):
@@ -437,7 +446,5 @@ class MainMenu(Scene):
             self.resize()
         self.time += dt
         #滚筒平滑转动
-        self.position += (self.target-self.position)*(1-math.exp(-14*dt))
-        if abs(self.target-self.position) < 0.002:
-            self.position = self.target
+        self.position = wheel_step(self.position, self.target, dt)
 

@@ -4,7 +4,7 @@ from .base import Scene
 from .ready_options import GROUPS, TITLES, options
 from ..config import DESIGN_SIZE, GOLD
 from ..resources import FONTS, image
-from ..widgets.scene_ui import Roller, heading, divider, action_button
+from ..widgets.scene_ui import Roller, heading, divider, action_button, draw_dust
 
 
 #====================界面配置====================
@@ -67,6 +67,10 @@ class Ready(Scene):
         self.rows = []
         self.selected = 0
         self.ready = False
+
+        #月相动画
+        self.moon_time = 0.0
+        self.dust_time = 0.0
 
         #聊天组件
         self.chat = previous if self.online else None
@@ -217,9 +221,9 @@ class Ready(Scene):
     def select_option(self, index):
         if not self.rows or self.ready:
             return
-
-        self.selected = max(0, min(index, len(self.rows) - 1))
-        self.roller.follow(len(self.rows), self.selected)
+        count = len(self.rows)
+        self.roller.follow(count, self.roller.target+index-self.selected)
+        self.selected = index % count
 
     #修改配置项
     def adjust(self, index, delta):
@@ -501,32 +505,30 @@ class Ready(Scene):
 
         #滚筒选项
         index = self.roller.hit(len(self.rows), pos)
-
         if index is None:
             return
-
-        for i, rect in self.roller.visible(len(self.rows)):
-            if i != index:
+        for k, rect, _ in self.roller.faces(len(self.rows)):
+            if k % len(self.rows) != index:
                 continue
-
+            #非中央选项滚动至中央
+            if index != self.selected or self.roller.offset != self.roller.target:
+                self.roller.target = k
+                self.selected = index
+                return
+            #中央选项
             left, right = self.option_arrows(rect)
-            self.selected = index
             key = self.rows[index][0]
-
             #左右箭头
             if left.collidepoint(pos):
                 self.start_hold(index, -1)
             elif right.collidepoint(pos):
                 self.start_hold(index, 1)
-
             #开关点击
             elif key == "assist" and 390 <= pos[0] <= 485:
                 self.adjust(index, 1)
-
             #选中配置
             else:
                 self.select_option(index)
-
             return
 
     #滚轮操作
@@ -558,6 +560,11 @@ class Ready(Scene):
     #====================场景更新====================
 
     def update(self, dt):
+        #月相动画
+        delta = dt if self.online and self.ready else -dt
+        self.moon_time = min(0.35, max(0.0, self.moon_time + delta))
+        self.dust_time += dt*(1 - self.moon_time/0.35)
+
         #滚筒动画
         if self.hold is None:
             self.roller.update(dt)
@@ -601,21 +608,52 @@ class Ready(Scene):
         pg.draw.lines(screen, color, False, points, 3)
 
     #====================标题绘制====================
-
     def draw_title(self, screen, mouse):
-        #中英文标题
-        screen.blit(heading("对局准备", "GAME SETUP"), (100, 18))
-
-        #模式名称
-        self.draw_text(screen, TITLES[self.mode], 24, 340, 179, GOLD, "center")
-
+        #标题高度占比
+        ratio = 3/7
+        #上下装饰线
+        header = heading("对局准备", "GAME SETUP")
+        screen.blit(header, (100, 18))
+        top = 18+header.get_bounding_rect().bottom-1
+        y = 228 if self.rows else 224
+        center = (self.mode_rect.centerx, (top+y)//2)
+        #玩法标题
+        height = max(1, round((y-top)*ratio))
+        width = self.mode_right.left-self.mode_left.right
+        key = (self.mode, height, width)
+        if not hasattr(self, "mode_titles"):
+            self.mode_titles = {}
+        if key not in self.mode_titles:
+            text = self.font(height).render(TITLES[self.mode], True, GOLD)
+            ink = text.subsurface(text.get_bounding_rect())
+            scale = min(height/ink.get_height(), width/ink.get_width())
+            size = (round(ink.get_width()*scale), round(ink.get_height()*scale))
+            self.mode_titles[key] = pg.transform.smoothscale(ink, size)
+        title = self.mode_titles[key]
+        screen.blit(title, title.get_rect(center=center))
         #模式切换
+        self.mode_rect.centery = self.mode_left.centery = self.mode_right.centery = center[1]
         if not self.online:
             self.draw_arrow(screen, self.mode_left, -1, mouse)
             self.draw_arrow(screen, self.mode_right, 1, mouse)
-
-        #下方装饰线
-        screen.blit(divider(), (100, 224))
+        #无配置项
+        if not self.rows:
+            screen.blit(divider(), (100, y))
+            return
+        #配置分区
+        points = (
+            (100, y),
+            (107, y-8),
+            (114, y),
+            (107, y+8),
+        )
+        pg.draw.polygon(screen, GOLD, points)
+        self.draw_text(screen, "游戏配置", 21, 130, y, GOLD)
+        #装饰线
+        pg.draw.line(screen, GOLD_DIM, (235, y), (504, y))
+        #配置序号
+        count = f"{self.selected+1:02d} / {len(self.rows):02d}"
+        self.draw_text(screen, count, 17, 580, y, MUTED, "midright")
 
     #====================难度组件====================
 
@@ -693,77 +731,69 @@ class Ready(Scene):
         self.draw_text(screen, label, size, 437, y, color, "center")
 
     #====================配置行绘制====================
-
     def draw_row(self, screen, index, rect, mouse):
         row = self.rows[index]
         key, name, values, labels, default = row
-
         current = values.index(self.config[key])
         selected = index == self.selected
-        hover = rect.collidepoint(mouse) and self.roller.area.collidepoint(mouse)
-        active = (selected or hover) and not self.ready
+        active = selected and not self.ready
         y = rect.centery
-
-        #选中底纹
-        if selected and not self.ready:
-            screen.blit(self.roller.bar, (rect.x, rect.y + 2))
-
         #选中标记
         if selected:
             points = (
-                (111, y - 5),
+                (111, y-5),
                 (116, y),
-                (111, y + 5),
+                (111, y+5),
                 (106, y),
             )
-
             pg.draw.polygon(screen, GOLD if not self.ready else MUTED, points)
-
         #选项名称
         color = WHITE if active else MUTED
         size = 21 if active else 19
-
         self.draw_text(screen, name, size, 132, y, color)
-
         #配置值
         self.draw_value(screen, row, rect, active)
-
         #左右箭头
         if active:
             left_rect, right_rect = self.option_arrows(rect)
             cycle = key in CYCLE_KEYS
-
             left = cycle or current > 0
-            right = cycle or current < len(values) - 1
-
+            right = cycle or current < len(values)-1
             self.draw_arrow(screen, left_rect, -1, mouse, left)
             self.draw_arrow(screen, right_rect, 1, mouse, right)
 
     #====================滚筒绘制====================
-
     def draw_options(self, screen, mouse):
         #愚者之旅
         if self.mode == "fool_journey":
             self.draw_journey(screen)
             return
-
         if not self.rows:
             return
-
         #滚筒裁剪
-        count = len(self.rows)
+        wheel = self.roller
         clip = screen.get_clip()
-
-        screen.set_clip(self.roller.area)
-
-        for i, rect in self.roller.visible(count):
-            self.draw_row(screen, i, rect, mouse)
-
+        screen.set_clip(wheel.area)
+        #中央选中底纹
+        if not self.ready:
+            screen.blit(wheel.bar, wheel.bar.get_rect(center=wheel.area.center))
+        #配置项图层
+        layer = pg.Surface((580, wheel.step), pg.SRCALPHA)
+        for k, rect, alpha in wheel.faces(len(self.rows)):
+            layer.fill((0, 0, 0, 0))
+            row = pg.Rect(100, 0, 480, wheel.step)
+            #鼠标坐标转换
+            if rect.collidepoint(mouse):
+                local_mouse = (mouse[0], mouse[1]-rect.top)
+            else:
+                local_mouse = (-1, -1)
+            #绘制原始配置项
+            self.draw_row(layer, k % len(self.rows), row, local_mouse)
+            #棱面透视压缩
+            face = pg.transform.smoothscale(layer.subsurface(row), rect.size)
+            face.set_alpha(round(255*alpha))
+            screen.blit(face, rect)
         screen.set_clip(clip)
-
-        #滚动提示
-        if count > self.roller.slots:
-            self.draw_scroll_hint(screen, count)
 
     #滚动提示
     def draw_scroll_hint(self, screen, count):
@@ -815,22 +845,28 @@ class Ready(Scene):
         self.chat.draw_input(screen, mouse)
 
     #====================确认按钮绘制====================
-
     def draw_confirm(self, screen, mouse):
         hover = self.confirm.collidepoint(mouse)
-
-        #按钮状态
-        if self.online:
-            title = "取消准备" if self.ready else "确认准备"
-        else:
+        #单人模式
+        if not self.online:
             title = "开始游戏"
-
-        #按钮样式
-        style = "glow" if self.ready else BUTTON_STYLE
-
+            style = BUTTON_STYLE
+        #已准备
+        elif self.ready:
+            title = "取消准备" if hover else "已准备"
+            style = "ready"
+        #未准备
+        else:
+            title = "确认准备"
+            style = BUTTON_STYLE
+        #月相进度
+        phase = round(24*self.moon_time/0.35)
         #按钮绘制
-        button = action_button(style, title, hover)
+        button = action_button(style, title, hover, phase)
         screen.blit(button, self.confirm)
+        #动态星尘
+        if style in ("moon", "ready") and phase < 24:
+            draw_dust(screen, self.confirm, self.dust_time, phase)
 
     #====================底部绘制====================
 
