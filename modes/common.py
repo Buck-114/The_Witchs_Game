@@ -1,4 +1,4 @@
-from bisect import insort
+import random
 
 class BoardState:
     #====================初始化====================
@@ -316,6 +316,59 @@ class BoardState:
     def copy(self) -> "BoardState": 
         copy = BoardState(self.size, self.val, self.par, self.unused)
         return copy
+
+class Forget:
+    #====================初始化====================
+
+    #约定
+    #存储一个bool数组, 表示此处是否留有记忆, 整体更新遗忘状态
+    #存储一个状态数组, 表示此处的记忆类型(long_term_memory, short_term_memory)
+    #存储一个值数组, 表示此处的记忆距离上次访问已有多久未更新
+    #slots: 长期记忆槽位数, 代表此记忆永不遗忘
+    #limit: 短期记忆时间, 所有短期记忆超过此时长未更新直接弃置
+    #prob: 以上两种情形均未触发时, 单次更新丢失记忆的概率
+
+    def __init__(self, size: int, slots: int, limit: int, prob: float):
+        self.size = size
+        self.memories = [False]*(2*size+1)
+        self.types = [None]*(2*size+1)
+        self.times = [0]*(2*size+1)
+        self.slots = slots
+        self.slot_cnt = 0
+        self.limit = limit
+        self.prob = prob
+
+    def push(self, position: int) -> None:
+        if self.memories[position]:
+            if self.slot_cnt <= self.slots:
+                self.types[position] = "long"
+                self.slots_cnt += 1
+            else:
+                self.types[position] = "short"
+            self.memories[position] = True
+        self.times[position] = 0
+
+    def pop(self, position: int) -> None:
+        if self.types[position] == "long":
+            self.slots_cnt += 1
+        self.memories[position] = False
+        self.types[position] = None
+        self.times[position] = 0
+
+    def update(self, position_first: int, position_second: int) -> None:
+        for position in range(1, 2*self.size+1):
+            if self.memories[position]:
+                if self.types[position] == "long":
+                    continue
+                else:
+                    if self.times[position] >= self.limit:
+                        self.pop(position)
+                    else:
+                        self.times[position] += 1
+                        if random.random() > self.prob:
+                            self.pop(position)
+        self.push(position_first)
+        self.push(position_second)        
 
 if __name__ == "__main__":
     pass

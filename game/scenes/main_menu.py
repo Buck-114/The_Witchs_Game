@@ -1,1170 +1,406 @@
+"""主菜单。"""
 import math
 import random
+from functools import lru_cache
 
 import pygame as pg
 
-from functools import lru_cache
-
 from .base import Scene
-from ..resources import image, get_font
-from ..resources import FONTS
+from ..fonts import get_font
+from ..resources import ASSETS, FONTS, image
 
-from ..fonts import get_roman_font
-
-
-# ==============================
-# Colors
-# ==============================
-
+#====================全局配置====================
 GOLD = (255, 208, 74)
 WHITE = (255, 242, 220)
 DIM = (225, 209, 239)
 TITLE_SHADOW = (50, 16, 63)
 
-# ==============================
-# Menu
-# ==============================
-
+#一级分类
 ITEMS = (
-    "开始游戏",
-    "新手教程",
-    "联机大厅",
-    "回放与统计",
-    "系统设置"
+    ("tutorial", "新手教程"),
+    ("solo", "单人玩法"),
+    ("multi", "多人玩法"),
+    ("online", "联机大厅"),
+    ("collection", "收藏与装扮"),
+    ("archive", "回放与统计"),
+    ("settings", "游戏设置"),
+    ("quit", "退出游戏")
 )
 
-ROMAN = (
-    "\u2160",    # Ⅰ
-    "\u2161",    # Ⅱ
-    "\u2162",    # Ⅲ
-    "\u2163",    # Ⅳ
-    "\u2164",    # Ⅴ
-)
-
-def gradient(
-    size: tuple[int, int],
-    colors: list,
-    vertical: bool = False
-) -> pg.Surface:
-
-    strip = pg.Surface(
-        (len(colors), 1),
-        pg.SRCALPHA
-    )
-
+#滚筒几何参数
+STEP = math.tau/24
+HALF = 40
+RADIUS = HALF/math.tan(STEP/2)
+FOCAL = 420
+INTRO = 1.87
+#魔女立绘
+WITCH_WIDTH = 0.50
+WITCH_RIGHT = 84
+WITCH_TOP = 0
+WITCH_BOTTOM = 52
+WITCH_FADE = 96
+#渐变遮罩
+def gradient(size, colors, vertical=False):
+    strip = pg.Surface((len(colors), 1), pg.SRCALPHA)
     for i, color in enumerate(colors):
-
         strip.set_at((i, 0), color)
-
     if vertical:
-
-        strip = pg.transform.rotate(
-            strip,
-            -90
-        )
-
-    return pg.transform.smoothscale(
-        strip,
-        size
-    )
-
-@lru_cache(maxsize=64)
-def create_star(
-    radius: int,
-    color: tuple
-) -> pg.Surface:
-
-    aa = 4
-
-    padding = 2
-
-    size = radius * 2 + padding * 2
-
-    surface = pg.Surface(
-        (size * aa, size * aa),
-        pg.SRCALPHA
-    )
-
-    center = (radius + padding) * aa
-
-    r = radius * aa
-
-    points = []
-
-    # 四个方向的顶点
-    tips = [
-        (0, -1),
-        (1, 0),
-        (0, 1),
-        (-1, 0)
-    ]
-
-    # 二次贝塞尔曲线控制点
-    controls = [
-        (0.16, -0.16),
-        (0.16, 0.16),
-        (-0.16, 0.16),
-        (-0.16, -0.16)
-    ]
-
-    segments = 24
-
-    for i in range(4):
-
-        start = tips[i]
-
-        control = controls[i]
-
-        end = tips[(i + 1) % 4]
-
-        for j in range(segments):
-
-            t = j / segments
-
-            u = 1 - t
-
-            x = (
-                u * u * start[0]
-                + 2 * u * t * control[0]
-                + t * t * end[0]
-            )
-
-            y = (
-                u * u * start[1]
-                + 2 * u * t * control[1]
-                + t * t * end[1]
-            )
-
-            points.append(
-                (
-                    round(center + x * r),
-                    round(center + y * r)
-                )
-            )
-
-    pg.draw.polygon(
-        surface,
-        color,
-        points
-    )
-
-    return pg.transform.smoothscale(
-        surface,
-        (size, size)
-    )
-
-def star(
-    screen: pg.Surface,
-    x: int,
-    y: int,
-    radius: int,
-    color: tuple
-):
-
-    if radius <= 0:
-        return
-
-    surface = create_star(
-        radius,
-        color
-    )
-
-    rect = surface.get_rect(
-        center=(x, y)
-    )
-
-    screen.blit(surface, rect)
+        strip = pg.transform.rotate(strip, -90)
+    return pg.transform.smoothscale(strip, size)
 
 class MainMenu(Scene):
-
+    #====================初始化====================
     def on_enter(self):
-
         self.display.adaptive = True
-
-        # 当前选中项
-        self.index = 0
-
-        # 鼠标按下时的菜单项
-        self.down = None
-
-        # 场景运行时间
         self.time = 0.0
-
-        # 各菜单项的高亮程度
-        self.fade = [
-            1.0 if i == self.index else 0.0
-            for i in range(len(ITEMS))
-        ]
-
-        # 星光粒子
-        self.stars = [
-
-            (
-                random.random(),                 # 初始横坐标
-                random.random(),                 # 初始纵坐标
-                random.uniform(0.012, 0.038),    # 上浮速度
-                random.uniform(0.6, 1.5),        # 摆动频率
-                random.uniform(0, math.tau),     # 初始相位
-                random.uniform(0.8, 2.2)         # 粒子半径
-            )
-
-            for _ in range(45)
-        ]
-
+        self.target = 0
+        self.position = 0.0
+        self.stars = [self.create_particle() for _ in range(45)]
         self.resize()
 
+    #设计尺寸转换
     def p(self, value: float) -> int:
-
-        return max(
-            1,
-            round(value * self.s)
-        )
+        return max(1, round(value*self.s))
 
     def resize(self):
-
-        self.size = self.display.window.get_size()
-
-        w, h = self.size
-
-        self.s = min(
-            w / 1440,
-            h / 900
-        )
-
-        p = self.p
-
-        # 菜单左侧锚点
-        self.x = round(w * 0.065)
-
-        # 垂直居中偏移
-        self.y = round(
-            (h - 900 * self.s) / 2
-        )
-
-        # 菜单点击区域
-        self.rows = [
-
-            pg.Rect(
-                self.x,
-                self.y + p(392 + i * 69),
-                p(432),
-                p(62)
-            )
-
-            for i in range(len(ITEMS))
-        ]
-
-        # 切换分辨率时取消按下状态
+        self.size = w, h = self.display.window.get_size()
+        self.s = min(w/1440, h/900)
+        self.x = round(w*0.1)
+        self.y = round((h-900*self.s)/2)
         self.down = None
-
         self.create_background()
+        self.create_title()
+        self.create_menu()
+        self.create_witch()
+        self.create_footer()
 
-        self.create_menu_bar()
+    #入场缓动
+    def enter_progress(self, delay: float, duration: float) -> float:
+        t = max(0.0, min(1.0, (self.time-delay)/duration))
+        return 1-(1-t)**3
 
-        self.prepare_type()
-
-        self.create_static_ui()
-
+    #====================背景与光点====================
     def create_background(self):
-
         w, h = self.size
-
         src = image("intro_bg_high.png")
-
-        # 保持窗口宽高比
-        crop = pg.Rect(
-            0, 0, w, h
-        ).fit(src.get_rect())
-
-        # 稍微放大原始背景
-        crop.size = (
-            max(1, round(crop.w * 0.935)),
-            max(1, round(crop.h * 0.935))
-        )
-
-        # 以上方居中为取景基准
-        crop.midtop = (
-            src.get_width() // 2,
-            0
-        )
-
-        # 保留原始像素风格
-        self.bg = pg.transform.scale(
-            src.subsurface(crop),
-            self.size
-        )
-
-        # 底部暗色渐变
-        bottom = gradient(
-            (w, max(1, round(h * 0.35))),
-            [
-                (22, 6, 32, 0),
-                (22, 6, 32, 217)
-            ],
-            vertical=True
-        )
-
-        self.bg.blit(
-            bottom,
-            (0, h - bottom.get_height())
-        )
-
-        # 左侧紫色渐变
-        left = gradient(
-            self.size,
-            [
-                (16, 5, 31, 247),
-                (33, 13, 64, 222),
-                (49, 17, 70, 89),
-                (57, 21, 86, 60),
-                (66, 25, 102, 37)
-            ]
-        )
-
+        crop = pg.Rect(0, 0, w, h).fit(src.get_rect())
+        crop.size = max(1, round(crop.w*0.935)), max(1, round(crop.h*0.935))
+        crop.midtop = (src.get_width()//2, 0)
+        self.bg = pg.transform.scale(src.subsurface(crop), self.size)
+        #底部和左侧遮罩
+        bottom = gradient((w, max(1, round(h*0.35))), [(22, 6, 32, 0), (22, 6, 32, 217)], True)
+        self.bg.blit(bottom, (0, h-bottom.get_height()))
+        left = gradient(self.size, [(16, 5, 31, 247), (33, 13, 64, 222), (49, 17, 70, 89),
+                                    (57, 21, 86, 60), (66, 25, 102, 37)])
         self.bg.blit(left, (0, 0))
 
-    def text(
-        self,
-        screen: pg.Surface,
-        value: str,
-        size: int,
-        x: int,
-        y: int,
-        color: tuple,
-        gap: int = 0,
-        bold: bool = False,
-        right: bool = False
-    ):
+    #初始坐标、上浮速度、摆动频率、相位、半径
+    @staticmethod
+    def create_particle():
+        return (random.random(), random.random(), random.uniform(0.012, 0.038),
+                random.uniform(0.6, 1.5), random.uniform(0, math.tau), random.uniform(0.8, 2.2))
 
-        font = get_font(
-            self.p(size),
-            bold
-        )
-
-        spacing = round(gap * self.s)
-
-        if right:
-
-            width = sum(
-                font.size(char)[0]
-                for char in value
-            )
-
-            width += max(
-                0,
-                len(value) - 1
-            ) * spacing
-
-            x -= width
-
-        for char in value:
-
-            glyph = font.render(
-                char,
-                True,
-                color
-            )
-
-            rect = glyph.get_rect(
-                midleft=(x, y)
-            )
-
-            screen.blit(glyph, rect)
-
-            x += glyph.get_width() + spacing
-
-    def create_static_ui(self):
-
+    def draw_stars(self, screen):
         w, h = self.size
-
-        p = self.p
-
-        # 中文标题阴影
-        shadow = self.title.copy()
-
-        shadow.fill(
-            TITLE_SHADOW,
-            special_flags=pg.BLEND_RGB_MULT
-        )
-
-        # 中文标题本体
-        title = self.title.copy()
-
-        title.fill(
-            WHITE,
-            special_flags=pg.BLEND_RGB_MULT
-        )
-
-        # 合并标题和阴影
-        self.title_layer = pg.Surface(
-            (
-                title.get_width(),
-                title.get_height() + p(4)
-            ),
-            pg.SRCALPHA
-        )
-
-        self.title_layer.blit(
-            shadow,
-            (0, p(4))
-        )
-
-        self.title_layer.blit(
-            title,
-            (0, 0)
-        )
-
-        # 金色分隔线
-        self.divider = gradient(
-            (p(424), p(1)),
-            [
-                (*GOLD, 220),
-                (*GOLD, 0)
-            ]
-        )
-
-        # 底部文字区域
-        self.footer = pg.Surface(
-            (w, p(64)),
-            pg.SRCALPHA
-        )
-
-        self.text(
-            self.footer,
-            "THE WITCH’S GAME",
-            16,
-            p(27),
-            p(38),
-            DIM,
-            gap=2
-        )
-
-        self.text(
-            self.footer,
-            "↑ ↓ 选择    ·    Enter 确认    ·    Esc 退出",
-            16,
-            w - p(30),
-            p(38),
-            DIM,
-            right=True
-        )
-
-    def create_menu_bar(self):
-
-        self.bar = gradient(
-            self.rows[0].size,
-            [
-                (171, 109, 227, 97),
-                (171, 109, 227, 0)
-            ]
-        )
-
-    def draw_menu(self, screen: pg.Surface):
-
-        p = self.p
-
-        for i, rect in enumerate(self.rows):
-
-            # 入场进度
-            enter = self.enter_progress(
-                0.60 + i * 0.12,
-                0.55
-            )
-
-            if enter <= 0:
-                continue
-
-            # 选中进度
-            hover = self.fade[i]
-
-            # 当前菜单项独立图层
-            layer = pg.Surface(
-                rect.size,
-                pg.SRCALPHA
-            )
-
-            cy = rect.height // 2
-
-            # ==========================
-            # 选中背景
-            # ==========================
-
-            if hover > 0.01:
-
-                self.bar.set_alpha(
-                    round(255 * hover)
-                )
-
-                layer.blit(
-                    self.bar,
-                    (0, 0)
-                )
-
-                # 左侧金线
-                pg.draw.line(
-                    layer,
-                    (*GOLD, round(255 * hover)),
-                    (0, 0),
-                    (0, rect.height - 1),
-                    p(2)
-                )
-
-                # 平滑四芒星
-                star(
-                    layer,
-                    rect.width - p(36),
-                    cy,
-                    p(10 * hover),
-                    GOLD
-                )
-
-            # ==========================
-            # 选中水平移动
-            # ==========================
-
-            offset = round(
-                12 * hover * self.s
-            )
-
-            # ==========================
-            # Unicode 罗马数字
-            # ==========================
-
-            number = self.nums[i]
-
-            number_rect = number.get_rect(
-                center=(
-                    p(39) + offset,
-                    cy
-                )
-            )
-
-            layer.blit(
-                number,
-                number_rect
-            )
-
-            # ==========================
-            # 菜单文字
-            # ==========================
-
-            normal = self.labels[i]
-
-            gold = self.gold_labels[i]
-
-            text_rect = normal.get_rect(
-                midleft=(
-                    p(76) + offset,
-                    cy
-                )
-            )
-
-            layer.blit(
-                normal,
-                text_rect
-            )
-
-            if hover > 0.001:
-
-                gold.set_alpha(
-                    round(255 * hover)
-                )
-
-                layer.blit(
-                    gold,
-                    text_rect
-                )
-
-            # ==========================
-            # 整体入场
-            # ==========================
-
-            layer.set_alpha(
-                round(255 * enter)
-            )
-
-            slide = round(
-                32 * (1 - enter) * self.s
-            )
-
-            screen.blit(
-                layer,
-                (
-                    rect.x - slide,
-                    rect.y
-                )
-            )
-
-    def draw_stars(self, screen: pg.Surface):
-
-        w, h = self.size
-
         for u, v, speed, frequency, phase, radius in self.stars:
-
-            angle = self.time * frequency + phase
-
-            # 水平摆动
-            x = round(
-                u * w
-                + math.sin(angle) * 12 * self.s
-            )
-
-            # 向上漂浮，超出顶部后从底部重新出现
-            y = round(
-                (
-                    (v - self.time * speed + 0.03)
-                    % 1.06
-                    - 0.03
-                ) * h
-            )
-
+            wave = math.sin(self.time*frequency+phase)
+            x = round(u*w+wave*12*self.s)
+            y = round(((v-self.time*speed+0.03)%1.06-0.03)*h)
             r = self.p(radius)
-
-            # 呼吸亮度
-            alpha = round(
-                110 + 65 * math.sin(angle)
-            )
-
-            # 淡金色和淡紫色
-            color = (
-                (255, 220, 157)
-                if phase < math.pi
-                else (215, 177, 255)
-            )
-
-            extent = r * 4
-
-            glow = pg.Surface(
-                (extent * 2 + 1, extent * 2 + 1),
-                pg.SRCALPHA
-            )
-
-            center = (extent, extent)
-
-            # 外层光晕
-            pg.draw.circle(
-                glow,
-                (*color, alpha // 10),
-                center,
-                r * 4
-            )
-
-            # 中层光晕
-            pg.draw.circle(
-                glow,
-                (*color, alpha // 3),
-                center,
-                r * 2
-            )
-
-            # 中心光点
-            pg.draw.circle(
-                glow,
-                (*color, alpha),
-                center,
-                r
-            )
-
-            screen.blit(
-                glow,
-                (x - extent, y - extent)
-            )
-
-    def hit(
-        self,
-        pos: tuple[int, int]
-    ) -> int | None:
-
-        for i, rect in enumerate(self.rows):
-
-            if rect.collidepoint(pos):
-
-                return i
-
-        return None
-
-    def activate(self):
-
-        match self.index:
-
-            case 0:
-
-                self.start_game()
-
-            case 1:
-
-                self.tutorial()
-
-            case 2:
-
-                self.lobby()
-
-            case 3:
-
-                self.records()
-
-            case 4:
-
-                self.settings()
-
-    def handle_event(self, event: pg.event.Event):
-
-        if self.size != self.display.window.get_size():
-
-            self.resize()
-        # 点击或按确认键跳过入场动画
-        if self.time < 1.70:
-
-            if (
-                event.type == pg.MOUSEBUTTONDOWN
-                and event.button == 1
-            ):
-
-                self.time = 1.70
-
-                self.down = None
-
-                return
-
-            if event.type == pg.KEYDOWN:
-
-                if event.key in (
-                    pg.K_RETURN,
-                    pg.K_KP_ENTER,
-                    pg.K_SPACE
-                ):
-
-                    self.time = 1.70
-
-                    self.down = None
-
-                    return
-                
-        # ==========================
-        # 键盘输入
-        # ==========================
-
-        if event.type == pg.KEYDOWN:
-
-            self.down = None
-
-            if event.key == pg.K_UP:
-
-                self.index = (
-                    self.index - 1
-                ) % len(ITEMS)
-
-            elif event.key == pg.K_DOWN:
-
-                self.index = (
-                    self.index + 1
-                ) % len(ITEMS)
-
-            elif event.key in (
-                pg.K_RETURN,
-                pg.K_KP_ENTER
-            ):
-
-                self.activate()
-
-            elif event.key == pg.K_ESCAPE:
-
-                self.app.running = False
-
-        # ==========================
-        # 鼠标移动
-        # ==========================
-
-        elif event.type == pg.MOUSEMOTION:
-
-            index = self.hit(event.pos)
-
-            if index is not None:
-
-                self.index = index
-
-        # ==========================
-        # 鼠标按下
-        # ==========================
-
-        elif (
-            event.type == pg.MOUSEBUTTONDOWN
-            and event.button == 1
-        ):
-
-            self.down = self.hit(event.pos)
-
-            if self.down is not None:
-
-                self.index = self.down
-
-        # ==========================
-        # 鼠标松开
-        # ==========================
-
-        elif (
-            event.type == pg.MOUSEBUTTONUP
-            and event.button == 1
-        ):
-
-            index = self.down
-
-            self.down = None
-
-            if (
-                index is not None
-                and index == self.hit(event.pos)
-            ):
-
-                self.index = index
-
-                self.activate()
-
-        # ==========================
-        # 窗口失去焦点
-        # ==========================
-
-        elif event.type == pg.WINDOWFOCUSLOST:
-
-            self.down = None
-
-    def update(self, dt: float):
-
-        if self.size != self.display.window.get_size():
-
-            self.resize()
-
-        self.time += dt
-
-        # 选中动画
-        factor = 1 - math.exp(-16 * dt)
-
-        for i in range(len(ITEMS)):
-
-            target = (
-                1.0 if i == self.index
-                else 0.0
-            )
-
-            self.fade[i] += (
-                target - self.fade[i]
-            ) * factor
-
-            if abs(
-                target - self.fade[i]
-            ) < 0.001:
-
-                self.fade[i] = target
-
-    def draw(self, screen: pg.Surface):
-
-        # 背景
-        screen.blit(
-            self.bg,
-            (0, 0)
-        )
-
-        # 随机漂浮粒子
-        self.draw_stars(screen)
-
-        # 中文标题、英文标题、分隔线
-        self.draw_title(screen)
-
-        # 五个菜单项
-        self.draw_menu(screen)
-
-        # 底部操作提示
-        self.draw_footer(screen)
-
-    def render_text(
-        self,
-        font: pg.font.Font,
-        value: str,
-        spacing: int = 0,
-        foil: bool = False
-    ) -> pg.Surface:
-
-        glyphs = [
-            font.render(
-                char,
-                True,
-                (255, 255, 255)
-            )
-            for char in value
-        ]
-
-        gap = round(spacing * self.s)
-
-        width = sum(
-            glyph.get_width()
-            for glyph in glyphs
-        )
-
-        width += gap * (len(glyphs) - 1)
-
-        height = max(
-            glyph.get_height()
-            for glyph in glyphs
-        )
-
-        result = pg.Surface(
-            (max(1, width), max(1, height)),
-            pg.SRCALPHA
-        )
-
+            alpha = round(110+65*wave)
+            color = (255, 220, 157) if phase < math.pi else (215, 177, 255)
+            #外层光晕、中层光晕、中心光点
+            glow = pg.Surface((8*r+1, 8*r+1), pg.SRCALPHA)
+            for size, a in ((4*r, alpha//10), (2*r, alpha//3), (r, alpha)):
+                pg.draw.circle(glow, (*color, a), (4*r, 4*r), size)
+            screen.blit(glow, (x-4*r, y-4*r))
+
+    #====================标题与分隔线====================
+    #标题和菜单文字共用字间距与裁边逻辑
+    def render_text(self, font, value, spacing, color):
+        glyphs = [font.render(c, True, "white") for c in value]
+        gap = round(spacing*self.s)
+        width = sum(g.get_width() for g in glyphs)+gap*(len(glyphs)-1)
+        height = max(g.get_height() for g in glyphs)
+        result = pg.Surface((width, height), pg.SRCALPHA)
         x = 0
-
         for glyph in glyphs:
-
             result.blit(glyph, (x, 0))
-
-            x += glyph.get_width() + gap
-
-        # 裁剪字体上下空白
-        bounds = result.get_bounding_rect()
-
-        if bounds.width and bounds.height:
-
-            result = result.subsurface(
-                bounds
-            ).copy()
-
-        # 烫金效果
-        if foil:
-
-            result.fill(
-                GOLD,
-                special_flags=pg.BLEND_RGB_MULT
-            )
-
+            x += glyph.get_width()+gap
+        result = result.subsurface(result.get_bounding_rect()).copy()
+        result.fill(color, special_flags=pg.BLEND_RGB_MULT)
         return result
 
-    def prepare_type(self):
-
+    def create_title(self):
         p = self.p
+        #中文标题与投影
+        font = pg.font.Font(str(FONTS/"SourceHanSerifSC-Bold.otf"), p(81))
+        title = self.render_text(font, "魔女的游戏", 8, WHITE)
+        shadow = self.render_text(font, "魔女的游戏", 8, TITLE_SHADOW)
+        self.title_layer = pg.Surface((title.get_width(), title.get_height()+p(4)), pg.SRCALPHA)
+        self.title_layer.blit(shadow, (0, p(4)))
+        self.title_layer.blit(title, (0, 0))
+        #英文标题与分隔线
+        font = pg.font.SysFont("georgia,timesnewroman,liberationserif", p(18), bold=True)
+        self.subtitle = self.render_text(font, "THE WITCH’S GAME", 6, GOLD)
+        self.divider = gradient((p(424), p(1)), [(*GOLD, 220), (*GOLD, 0)])
 
-        # ==========================
-        # 中文标题字体
-        # ==========================
-
-        title_font = pg.font.Font(
-            str(FONTS / "SourceHanSerifSC-Bold.otf"),
-            p(81)
-        )
-
-        # ==========================
-        # 英文标题字体
-        # ==========================
-
-        english_font = pg.font.SysFont(
-            "georgia,timesnewroman,liberationserif",
-            p(18),
-            bold=True
-        )
-
-        # ==========================
-        # 罗马数字字体
-        # ==========================
-
-        roman_font = pg.font.SysFont(
-            "georgia,timesnewroman,liberationserif",
-            p(25),
-            italic=True
-        )
-
-        # ==========================
-        # 普通菜单字体
-        # ==========================
-
-        menu_font = get_font(p(26))
-
-        # 中文标题
-        self.title = self.render_text(
-            title_font,
-            "魔女的游戏",
-            spacing=8
-        )
-
-        # 英文标题
-        self.subtitle = self.render_text(
-            english_font,
-            "THE WITCH’S GAME",
-            spacing=6,
-            foil=True
-        )
-
-        # 罗马数字
-        roman_font = get_roman_font(
-            p(25)
-        )
-
-        self.nums = []
-
-        for number in ROMAN:
-
-            glyph = roman_font.render(
-                number,
-                True,
-                GOLD
-            )
-
-            self.nums.append(glyph)
-
-        # 普通菜单文字
-        self.labels = [
-
-            self.render_text(
-                menu_font,
-                name,
-                spacing=6
-            )
-
-            for name in ITEMS
-        ]
-
-        # 选中菜单文字
-        self.gold_labels = [
-
-            self.render_text(
-                menu_font,
-                name,
-                spacing=6,
-                foil=True
-            )
-
-            for name in ITEMS
-        ]
-
-        # 普通文字着色
-        for label in self.labels:
-
-            label.fill(
-                WHITE,
-                special_flags=pg.BLEND_RGB_MULT
-            )
-
-    def enter_progress(
-        self,
-        delay: float,
-        duration: float
-    ) -> float:
-
-        t = (self.time - delay) / duration
-
-        t = max(0.0, min(1.0, t))
-
-        return 1 - (1 - t) ** 3
-
-    def draw_title(self, screen: pg.Surface):
-
+    def draw_title(self, screen):
         p = self.p
+        #中英文标题依次上移淡入
+        for layer, x, y, distance, delay, duration in (
+            (self.title_layer, self.x, 188, 24, 0.00, 0.85),
+            (self.subtitle, self.x+p(3), 266, 14, 0.25, 0.65)
+        ):
+            progress = self.enter_progress(delay, duration)
+            offset = round(distance*(1-progress)*self.s)
+            layer.set_alpha(round(255*progress))
+            screen.blit(layer, layer.get_rect(midleft=(x, self.y+p(y)+offset)))
+        #分隔线向右展开
+        width = round(self.divider.get_width()*self.enter_progress(0.40, 0.70))
+        if width:
+            screen.blit(self.divider, (self.x, self.y+p(307)), (0, 0, width, self.divider.get_height()))
 
-        x = self.x
+    #====================菜单滚筒====================
+    def create_menu(self):
+        p = self.p
+        self.center = self.x+p(216), self.y+p(561)
+        #中央选中底纹
+        self.bar = gradient((p(432), p(74)), [(171, 109, 227, 0),
+                                               (171, 109, 227, 85),
+                                               (171, 109, 227, 0)])
+        #使用两倍分辨率生成原始文字
+        font = get_font(p(64))
+        self.labels = [self.render_text(font, name, 12, WHITE) for _, name in ITEMS]
+        self.gold = [self.render_text(font, name, 12, GOLD) for _, name in ITEMS]
+        #静止状态投影缓存
+        self.cache = {}
 
-        y = self.y
+    #四芒星的四条边分别使用二次贝塞尔曲线
+    @staticmethod
+    @lru_cache(maxsize=64)
+    def create_star(radius: int):
+        size = 2*radius+4
+        surface = pg.Surface((4*size, 4*size), pg.SRCALPHA)
+        center = 2*size
+        tips = [(0, -1), (1, 0), (0, 1), (-1, 0)]
+        controls = [(0.16, -0.16), (0.16, 0.16), (-0.16, 0.16), (-0.16, -0.16)]
+        points = []
+        for i, start in enumerate(tips):
+            end = tips[(i+1)%4]
+            for j in range(24):
+                t = j/24
+                u = 1-t
+                points.append(tuple(round(center+4*radius*(u*u*a+2*u*t*b+t*t*c))
+                                    for a, b, c in zip(start, controls[i], end)))
+        pg.draw.polygon(surface, GOLD, points)
+        return pg.transform.smoothscale(surface, (size, size))
 
-        # ==========================
-        # 中文标题
-        # ==========================
+    #计算可见棱面的投影位置
+    def faces(self):
+        cx, cy = self.center
+        first = math.floor(self.position)
+        for k in range(first-3, first+5):
+            #棱面相对于中央的旋转角
+            d = k-self.position
+            a = d*STEP
+            c, s = math.cos(a), math.sin(a)
+            #剔除背向观察者的棱面
+            if (FOCAL+RADIUS)*c <= RADIUS:
+                continue
+            #依次入场
+            enter = self.enter_progress(0.60+0.12*(k-first+3), 0.55)
+            x = cx-round(32*(1-enter)*self.s)
+            #棱面中心的深度和纵坐标
+            depth = FOCAL+RADIUS*(1-c)
+            y = RADIUS*s
+            #上下边界透视投影
+            top = cy+self.s*FOCAL*(y-HALF*c)/(depth-HALF*s)
+            bottom = cy+self.s*FOCAL*(y+HALF*c)/(depth+HALF*s)
+            #边缘逐渐淡出
+            alpha = enter*max(0, 1-(abs(d)/3.5)**2)
+            if bottom-top >= 1 and alpha > 0:
+                yield k, x, top, bottom, c, s, alpha
 
-        progress = self.enter_progress(
-            0.0,
-            0.85
-        )
+    #由屏幕纵坐标反求棱面局部高度和透视比例
+    def inverse(self, y, c, s):
+        v = (y-self.center[1])/(self.s*FOCAL)
+        depth = FOCAL+RADIUS*(1-c)
+        h = (v*depth-RADIUS*s)/(c-v*s)
+        return h, FOCAL/(depth+h*s)
 
-        offset = round(
-            24 * (1 - progress) * self.s
-        )
+    #逐扫描线进行文字透视投影
+    def project(self, k, top, bottom, c, s):
+        i = k%len(ITEMS)
+        focus = max(0, 1-abs(k-self.position))
+        #中央文字逐渐变为金色
+        src = self.labels[i].copy()
+        if focus:
+            self.gold[i].set_alpha(round(255*focus))
+            src.blit(self.gold[i], (0, 0))
+        #两倍超采样
+        w, h = src.get_size()
+        height = max(1, round(bottom)-round(top))
+        layer = pg.Surface((w+4, height*2), pg.SRCALPHA)
+        for j in range(2*height):
+            #反向计算对应的原始文字扫描线
+            y = top+(j+0.5)*(bottom-top)/(2*height)
+            local, scale = self.inverse(y, c, s)
+            row = int(h/2+2*self.s*local)
+            if 0 <= row < h:
+                width = min(w+4, max(1, round(w*scale)))
+                line = src.subsurface((0, row, w, 1))
+                line = pg.transform.smoothscale(line, (width, 1))
+                layer.blit(line, ((w+4-width)//2, j))
+        return pg.transform.smoothscale(layer, ((w+4)//2, height))
 
-        self.title_layer.set_alpha(
-            round(255 * progress)
-        )
+    def draw_menu(self, screen):
+        cx, cy = self.center
+        p = self.p
+        #固定中央选中区域
+        self.bar.set_alpha(round(255*self.enter_progress(0.96, 0.55)))
+        screen.blit(self.bar, self.bar.get_rect(center=self.center))
+        #两侧金色刻度与四芒星
+        if self.time >= 0.96:
+            for sign in (-1, 1):
+                y = cy+sign*p(37)
+                for side in (-1, 1):
+                    pg.draw.line(screen, (151, 112, 66), (cx+side*p(116), y), (cx+side*p(192), y))
+                star = self.create_star(p(8))
+                screen.blit(star, star.get_rect(center=(cx+sign*p(168), cy)))
+        #绘制可见棱面
+        for k, x, top, bottom, c, s, alpha in self.faces():
+            key = (k%len(ITEMS), k-self.position)
+            layer = self.cache.get(key)
+            if layer is None:
+                layer = self.project(k, top, bottom, c, s)
+                if self.position == self.target:
+                    self.cache[key] = layer
+            layer.set_alpha(round(255*alpha))
+            screen.blit(layer, layer.get_rect(midtop=(x, round(top))))
 
-        title_rect = self.title_layer.get_rect(
-            midleft=(
-                x,
-                y + p(188) + offset
-            )
-        )
+    #====================魔女立绘====================
+    def create_witch(self):
+        w, h = self.size
+        p = self.p
+        src = image(str(ASSETS/"witch_wave.png"))
+        #根据中文标题确定立绘上沿
+        title = self.title_layer.get_rect(midleft=(self.x, self.y+p(188)))
+        top = title.top+self.title_layer.get_bounding_rect().top
+        top += round(WITCH_TOP*self.s)
+        #计算右侧可用区域
+        width = max(1, round((w-title.right)*WITCH_WIDTH))
+        height = max(1, h-p(WITCH_BOTTOM)-top)
+        area = pg.Rect(0, 0, width, height)
+        #保持原始比例并靠右对齐
+        rect = src.get_rect().fit(area)
+        rect.topright = (w-p(WITCH_RIGHT), top)
+        self.witch = pg.transform.smoothscale(src, rect.size)
+        self.witch_rect = rect
+        #底部透明渐隐
+        fade = min(rect.h, p(WITCH_FADE))
+        for i in range(fade):
+            alpha = round(255*i/fade)
+            self.witch.fill((255, 255, 255, alpha),
+                            (0, rect.h-1-i, rect.w, 1),
+                            special_flags=pg.BLEND_RGBA_MULT)
 
-        screen.blit(
-            self.title_layer,
-            title_rect
-        )
+    def draw_witch(self, screen):
+        #从右侧滑入并淡入
+        progress = self.enter_progress(0.30, 1.10)
+        if progress <= 0:
+            return
+        offset = round(36*(1-progress)*self.s)
+        self.witch.set_alpha(round(255*progress))
+        screen.blit(self.witch, self.witch_rect.move(offset, 0))
 
-        # ==========================
-        # 英文标题
-        # ==========================
+    #====================底部提示====================
+    def create_footer(self):
+        p = self.p
+        w = self.size[0]
+        self.footer = pg.Surface((w, p(64)), pg.SRCALPHA)
+        font = get_font(p(16))
+        #左侧游戏名与右侧操作提示
+        hint = "↑ ↓ / 滚轮选择    ·    Enter 确认    ·    Esc 退出"
+        right = w-p(30)-sum(font.size(c)[0] for c in hint)
+        for value, x, gap in (("THE WITCH’S GAME", p(27), round(2*self.s)), (hint, right, 0)):
+            for c in value:
+                glyph = font.render(c, True, DIM)
+                self.footer.blit(glyph, glyph.get_rect(midleft=(x, p(38))))
+                x += glyph.get_width()+gap
 
-        progress = self.enter_progress(
-            0.25,
-            0.65
-        )
+    def draw_footer(self, screen):
+        self.footer.set_alpha(round(255*self.enter_progress(1.15, 0.55)))
+        screen.blit(self.footer, (0, self.size[1]-self.footer.get_height()))
 
-        offset = round(
-            14 * (1 - progress) * self.s
-        )
+    #====================场景绘制====================
+    def draw(self, screen: pg.Surface):
+        screen.blit(self.bg, (0, 0))
+        self.draw_stars(screen)
+        self.draw_title(screen)
+        self.draw_menu(screen)
+        self.draw_witch(screen)
+        self.draw_footer(screen)
 
-        self.subtitle.set_alpha(
-            round(255 * progress)
-        )
+    #====================菜单交互====================
+    #根据实际棱面投影判断点击位置
+    def hit(self, pos):
+        for k, x, top, bottom, c, s, alpha in self.faces():
+            if top <= pos[1] < bottom:
+                _, scale = self.inverse(pos[1], c, s)
+                if abs(pos[0]-x) <= 216*self.s*scale:
+                    return k
+        return None
 
-        subtitle_rect = self.subtitle.get_rect(
-            midleft=(
-                x + p(3),
-                y + p(266) + offset
-            )
-        )
+    #菜单功能入口
+    def activate(self):
+        key, name = ITEMS[self.target%len(ITEMS)]
+        if key == "quit":
+            self.app.running = False
+        else:
+            print(key, name)
 
-        screen.blit(
-            self.subtitle,
-            subtitle_rect
-        )
+    def handle_event(self, event):
+        if self.size != self.display.window.get_size():
+            self.resize()
+        click = event.type == pg.MOUSEBUTTONDOWN and event.button == 1
+        key = event.key if event.type == pg.KEYDOWN else None
+        #跳过入场
+        if self.time < INTRO and (click or key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE)):
+            self.time = INTRO
+            self.down = None
+            return
+        if key in (pg.K_UP, pg.K_DOWN, pg.K_RIGHT) or event.type == pg.MOUSEWHEEL:
+            self.time = max(self.time, INTRO)
+        if key is not None or event.type in (pg.MOUSEWHEEL, pg.WINDOWFOCUSLOST):
+            self.down = None
+        #键盘与滚轮选择
+        if key == pg.K_ESCAPE:
+            self.app.running = False
+        elif key in (pg.K_UP, pg.K_DOWN):
+            self.target += 1 if key == pg.K_DOWN else -1
+        elif event.type == pg.MOUSEWHEEL:
+            self.target -= event.y
+        elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_RIGHT):
+            self.activate()
+        #鼠标选择
+        elif click:
+            self.down = self.hit(event.pos)
+        elif event.type == pg.MOUSEBUTTONUP and event.button == 1:
+            i, self.down = self.down, None
+            if i is None or i != self.hit(event.pos):
+                return
+            if i == self.target and self.position == self.target:
+                self.activate()
+            else:
+                self.target = i
 
-        # ==========================
-        # 分隔线展开
-        # ==========================
+    def update(self, dt):
+        if self.size != self.display.window.get_size():
+            self.resize()
+        self.time += dt
+        #滚筒平滑转动
+        self.position += (self.target-self.position)*(1-math.exp(-14*dt))
+        if abs(self.target-self.position) < 0.002:
+            self.position = self.target
 
-        progress = self.enter_progress(
-            0.40,
-            0.70
-        )
-
-        width = round(
-            self.divider.get_width() * progress
-        )
-
-        if width > 0:
-
-            screen.blit(
-                self.divider,
-                (
-                    x,
-                    y + p(307)
-                ),
-                area=pg.Rect(
-                    0,
-                    0,
-                    width,
-                    self.divider.get_height()
-                )
-            )
-
-    def draw_footer(self, screen: pg.Surface):
-
-        progress = self.enter_progress(
-            1.15,
-            0.55
-        )
-
-        self.footer.set_alpha(
-            round(255 * progress)
-        )
-
-        screen.blit(
-            self.footer,
-            (
-                0,
-                self.size[1] - self.footer.get_height()
-            )
-        )

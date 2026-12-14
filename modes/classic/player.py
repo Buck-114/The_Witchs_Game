@@ -1,5 +1,6 @@
 """Classic 玩家接口：公共观察行为，以及 IO / UI / Agent 输入方式。"""
 import random
+from bisect import insort
 
 from ..common import *
 
