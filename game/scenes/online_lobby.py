@@ -500,17 +500,16 @@ class OnlineLobby(Scene):
         self.draw_text(screen, hint, 16, 580, 810, MUTED, "midright")
 
     #====================场景绘制====================
-
     def draw(self, screen):
         #背景
         screen.blit(self.bg, (0, 0))
-
+        self.draw_ui(screen)
+    #前景图层
+    def draw_ui(self, screen):
         #鼠标位置
         mouse = self.display.to_ui(pg.mouse.get_pos())
-
         if mouse is None:
             mouse = (-1, -1)
-
         #界面内容
         self.draw_title(screen)
         self.draw_modes(screen, mouse)

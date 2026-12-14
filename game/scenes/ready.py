@@ -91,6 +91,7 @@ class Ready(Scene):
         self.build_layout()
         self.load_mode(self.mode)
 
+
     #====================场景属性====================
 
     #输入状态
@@ -322,32 +323,25 @@ class Ready(Scene):
             self.adjust(index, delta)
             self.hold_time = HOLD_INTERVAL
 
-    #====================准备状态====================
-
-    #确认操作
+    #====================确认操作====================
     def confirm_action(self):
         self.stop_hold()
         config = self.export_config()
-
         #联机准备
         if self.online:
             self.ready = not self.ready
-
             if self.on_ready is not None:
                 self.on_ready(self.mode, config, self.ready)
             else:
                 state = "已准备" if self.ready else "已取消准备"
                 self.chat.receive("系统", state)
-
             return
-
         #本地开始
         if self.on_start is not None:
             self.on_start(self.mode, config)
         else:
-            print("游戏模式", self.mode)
-            print("游戏配置", config)
-            self.notify("配置已确认，游戏场景待接入")
+            from .table import Table
+            self.app.change_scene(Table(self.app, self, self.mode, config))
 
     #返回上一场景
     def go_back(self):
@@ -898,17 +892,16 @@ class Ready(Scene):
         self.draw_text(screen, hint, 15, 340, 857, MUTED, "center")
 
     #====================场景绘制====================
-
     def draw(self, screen):
         #背景
         screen.blit(self.bg, (0, 0))
-
+        self.draw_ui(screen)
+    #前景图层
+    def draw_ui(self, screen):
         #鼠标位置
         mouse = self.display.to_ui(pg.mouse.get_pos())
-
         if mouse is None:
             mouse = (-1, -1)
-
         #场景内容
         self.draw_title(screen, mouse)
         self.draw_options(screen, mouse)
