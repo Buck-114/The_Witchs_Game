@@ -2,6 +2,7 @@
 from bisect import insort
 from ..common import BoardState
 from ..rng import RNG
+from .config import PLAYER_DIFFICULTY
 
 class ClassicPlayerState(BoardState):
     #====================初始化====================
@@ -414,3 +415,22 @@ class ClassicStrongFullGreedyPlayer(ClassicGreedyPlayer):
     @classmethod
     def from_difficulty(cls, state: ClassicPlayerState, mode: str, **kwargs):
         raise ValueError("强Bot固定使用完全记忆")
+
+    def choose_case_second(self, position_first: int, value_first: int) -> None:
+        for pos in self.state.value_positions(value_first):
+            if pos!=position_first:
+                if self.state.status_at(pos)=="D":
+                    self.case = "caseCxDx"
+                    self.positions = (pos,)
+                elif self.case=="caseN" and self.state.status_positions("U"):
+                    # 第一张牌来自caseN探索时继续探索U，避免落入caseCxPx；
+                    # 其他case沿既有P组结构处理，保证PxyPxy/PxyPx等判定不被破坏。
+                    self.case = "caseCxN"
+                    self.positions = (self.explore.choose(self.state.status_positions("U")),)
+                else:
+                    self.case = "caseCxPx"
+                    self.positions = (pos,)
+                self.refresh_case()
+                return
+        self.case = "caseCxN"
+        self.positions = (self.explore.choose(self.state.status_positions("U")),)

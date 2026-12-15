@@ -2,6 +2,7 @@
 import random
 
 from ..common import *
+from .config import WITCH_DIFFICULTY
 
 class ClassicWitchState(BoardState):
     #====================初始化====================

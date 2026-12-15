@@ -77,8 +77,8 @@ def create_game(n: int, mode: str, seed: int, difficulty: dict | None = None, st
     return ClassicGame(n,player,witch,mode)
 
 if __name__ == "__main__":
-    n = 8
-    games = 100
+    n = 22
+    games = 5
     total = 0
     for seed in range(games):
         game = create_game(n,"full",seed,strong=True)
