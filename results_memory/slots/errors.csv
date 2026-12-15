@@ -1,0 +1,104 @@
+﻿stage,mode,n,witch,player,P_slots,D_slots,limit,prob,seed,event,detail
+slots,single,22,D1,memory,0,0,0,0,0,empty_cycle,1
+slots,single,22,D1,memory,0,2,0,0,0,empty_cycle,1
+slots,single,22,D1,memory,0,1,0,0,0,empty_cycle,1
+slots,single,22,D1,memory,0,4,0,0,0,empty_cycle,1
+slots,single,22,D2,memory,0,4,0,0,0,empty_cycle,1
+slots,single,22,D2,memory,0,0,0,0,0,empty_cycle,1
+slots,single,22,D2,memory,0,1,0,0,0,empty_cycle,1
+slots,single,22,D2,memory,0,2,0,0,0,empty_cycle,1
+slots,full,22,D1,memory,0,4,0,0,0,empty_cycle,1
+slots,full,22,D1,memory,0,4,0,0,4,empty_cycle,2
+slots,full,22,D1,memory,0,2,0,0,0,empty_cycle,1
+slots,full,22,D1,memory,0,2,0,0,4,empty_cycle,2
+slots,full,22,D1,memory,0,1,0,0,0,empty_cycle,2
+slots,full,22,D1,memory,0,1,0,0,4,empty_cycle,2
+slots,full,22,D1,memory,0,0,0,0,0,empty_cycle,1
+slots,full,22,D1,memory,0,0,0,0,1,empty_cycle,2
+slots,full,22,D1,memory,0,0,0,0,4,empty_cycle,3
+slots,full,22,D2,memory,0,4,0,0,0,empty_cycle,2
+slots,full,22,D2,memory,0,4,0,0,1,empty_cycle,2
+slots,full,22,D2,memory,0,4,0,0,3,empty_cycle,1
+slots,full,22,D2,memory,0,4,0,0,4,empty_cycle,4
+slots,full,22,D2,memory,0,2,0,0,0,empty_cycle,7
+slots,full,22,D2,memory,0,2,0,0,1,empty_cycle,2
+slots,full,22,D2,memory,0,2,0,0,3,empty_cycle,1
+slots,full,22,D2,memory,0,2,0,0,4,empty_cycle,4
+slots,full,22,D2,memory,0,1,0,0,0,empty_cycle,7
+slots,full,22,D2,memory,0,1,0,0,1,empty_cycle,2
+slots,full,22,D2,memory,0,1,0,0,3,empty_cycle,2
+slots,full,22,D2,memory,0,1,0,0,4,empty_cycle,3
+slots,full,22,D2,memory,0,0,0,0,0,empty_cycle,2
+slots,full,22,D2,memory,0,0,0,0,1,empty_cycle,2
+slots,full,22,D2,memory,0,0,0,0,3,empty_cycle,4
+slots,full,22,D2,memory,0,0,0,0,4,empty_cycle,5
+slots,single,12,D1,memory,0,0,0,0,2,empty_cycle,1
+slots,single,12,D1,memory,0,0,0,0,4,empty_cycle,1
+slots,single,12,D1,memory,0,2,0,0,2,empty_cycle,1
+slots,single,12,D1,memory,0,2,0,0,4,empty_cycle,1
+slots,single,12,D1,memory,0,1,0,0,2,empty_cycle,1
+slots,single,12,D1,memory,0,1,0,0,4,empty_cycle,1
+slots,single,12,D1,memory,0,4,0,0,2,empty_cycle,1
+slots,single,12,D1,memory,0,4,0,0,4,empty_cycle,1
+slots,single,12,D2,memory,0,0,0,0,2,empty_cycle,2
+slots,single,12,D2,memory,0,0,0,0,4,empty_cycle,1
+slots,single,12,D2,memory,0,2,0,0,2,empty_cycle,2
+slots,single,12,D2,memory,0,2,0,0,4,empty_cycle,1
+slots,single,12,D2,memory,0,4,0,0,2,empty_cycle,2
+slots,single,12,D2,memory,0,4,0,0,4,empty_cycle,1
+slots,single,12,D2,memory,0,1,0,0,2,empty_cycle,2
+slots,single,12,D2,memory,0,1,0,0,4,empty_cycle,1
+slots,full,22,D2,strong,,,,,0,case_delay,caseCxPx count=2 max=4
+slots,full,22,D2,strong,,,,,0,case_delay,casePxyPx count=1 max=4
+slots,full,22,D2,strong,,,,,1,case_delay,caseCxPx count=1 max=7
+slots,full,22,D2,strong,,,,,1,case_delay,casePxyPx count=1 max=3
+slots,full,22,D2,strong,,,,,2,case_delay,caseCxPx count=1 max=3
+slots,full,22,D2,strong,,,,,2,case_delay,casePxyPx count=2 max=5
+slots,full,22,D2,strong,,,,,3,case_delay,casePxyPx count=2 max=3
+slots,full,22,D2,strong,,,,,4,case_delay,casePxyPx count=1 max=3
+slots,full,22,D2,strong,,,,,4,case_delay,caseCxPx count=1 max=3
+slots,full,12,D1,memory,0,4,0,0,2,empty_cycle,1
+slots,full,12,D1,memory,0,4,0,0,4,empty_cycle,1
+slots,full,12,D1,memory,0,2,0,0,2,empty_cycle,1
+slots,full,12,D1,memory,0,2,0,0,4,empty_cycle,2
+slots,full,12,D1,memory,0,1,0,0,2,empty_cycle,1
+slots,full,12,D1,memory,0,1,0,0,4,empty_cycle,1
+slots,full,12,D1,memory,0,0,0,0,1,empty_cycle,1
+slots,full,12,D1,memory,0,0,0,0,2,empty_cycle,2
+slots,full,12,D1,memory,0,0,0,0,4,empty_cycle,1
+slots,full,12,D2,memory,0,4,0,0,2,empty_cycle,5
+slots,full,12,D2,memory,0,4,0,0,4,empty_cycle,1
+slots,full,12,D2,memory,0,1,0,0,2,empty_cycle,5
+slots,full,12,D2,memory,0,1,0,0,3,empty_cycle,1
+slots,full,12,D2,memory,0,1,0,0,4,empty_cycle,1
+slots,full,12,D2,memory,0,2,0,0,2,empty_cycle,5
+slots,full,12,D2,memory,0,2,0,0,4,empty_cycle,1
+slots,full,12,D2,memory,0,0,0,0,1,empty_cycle,1
+slots,full,12,D2,memory,0,0,0,0,2,empty_cycle,5
+slots,full,12,D2,memory,0,0,0,0,4,empty_cycle,3
+slots,full,12,D2,strong,,,,,2,case_delay,casePxyPx count=1 max=4
+slots,full,8,D1,memory,0,0,0,0,2,empty_cycle,1
+slots,full,8,D2,memory,0,0,0,0,2,empty_cycle,1
+slots,full,8,D2,memory,0,0,0,0,3,empty_cycle,2
+slots,single,6,D1,memory,0,2,0,0,3,empty_cycle,1
+slots,single,6,D1,memory,0,1,0,0,3,empty_cycle,1
+slots,single,6,D1,memory,0,0,0,0,3,empty_cycle,1
+slots,single,6,D1,memory,0,4,0,0,3,empty_cycle,1
+slots,full,8,D2,strong,,,,,0,case_delay,casePxyPx count=1 max=3
+slots,full,8,D2,strong,,,,,1,case_delay,casePxyPx count=1 max=4
+slots,full,8,D2,strong,,,,,3,case_delay,casePxyPx count=1 max=3
+slots,full,8,D2,strong,,,,,3,case_delay,caseCxPx count=1 max=3
+slots,full,8,D2,strong,,,,,4,case_delay,caseCxPx count=1 max=3
+slots,single,6,D2,memory,0,0,0,0,3,empty_cycle,1
+slots,single,6,D2,memory,0,2,0,0,3,empty_cycle,1
+slots,single,6,D2,memory,0,1,0,0,3,empty_cycle,1
+slots,single,6,D2,memory,0,4,0,0,3,empty_cycle,1
+slots,full,6,D1,memory,0,2,0,0,3,empty_cycle,1
+slots,full,6,D1,memory,0,1,0,0,3,empty_cycle,1
+slots,full,6,D1,memory,0,4,0,0,3,empty_cycle,1
+slots,full,6,D1,memory,0,0,0,0,3,empty_cycle,1
+slots,full,6,D2,memory,0,0,0,0,3,empty_cycle,1
+slots,full,6,D2,memory,0,1,0,0,3,empty_cycle,1
+slots,full,6,D2,memory,0,2,0,0,3,empty_cycle,1
+slots,full,6,D2,memory,0,4,0,0,3,empty_cycle,1
+slots,full,6,D2,strong,,,,,0,case_delay,caseCxPx count=1 max=4

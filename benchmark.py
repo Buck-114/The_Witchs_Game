@@ -251,19 +251,29 @@ def create_deck(n: int, seed: int) -> list[int]:
 #初始化玩家
 def create_player(n: int, mode: str, seed: int, params):
     state = ClassicPlayerState(n)
+
     if params=="strong":
         player = ClassicStrongFullGreedyPlayer(state,seed=seed)
+
     elif params is None:
         player = ClassicGreedyPlayer(state,mode,seed=seed)
+
     else:
-        slots,limit,prob = params
+        if len(params)==3:
+            p,limit,prob = params
+            d = 1
+        else:
+            p,d,limit,prob = params
+
         player = ClassicGreedyPlayer.from_difficulty(
             state,mode,
-            slots=slots,
+            P_slots=p,
+            D_slots=d,
             limit=limit,
             prob=prob,
             seed=seed
         )
+
     player.explore = CountExplore(n,RNG(seed).fork("explore"))
     return player
 
