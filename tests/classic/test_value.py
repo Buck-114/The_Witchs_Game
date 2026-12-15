@@ -1,8 +1,8 @@
 import time
 from collections import Counter
 
-from solve_exact import solve
-from modes.classic.transition import branches
+from tools.classic.solve_exact import solve
+from modes.classic.graph import branches
 from modes.classic.value import value
 from modes.classic.optimal import second_value
 

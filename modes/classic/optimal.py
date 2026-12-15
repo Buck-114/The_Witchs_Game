@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from .transition import branches
+from .graph import branches
 from .value import value
 
 #====================玩家下半回合====================
@@ -33,6 +33,7 @@ def second_value(key):
 
 #====================魔女下半回合====================
 
+#第二张牌的最优展示
 def witch_second(key,action):
     replies = dict(branches(key))[action]
 
@@ -45,6 +46,7 @@ def witch_second(key,action):
 
 #====================魔女上半回合====================
 
+#第一张牌的最优展示
 def witch_first(key,action):
     replies = dict(branches(key))[action]
 
@@ -57,6 +59,7 @@ def witch_first(key,action):
 
 #====================玩家上半回合====================
 
+#玩家各个第一张动作的最坏结果
 def first_scores(key):
     return {
         action:max(
@@ -66,6 +69,7 @@ def first_scores(key):
         for action,replies in branches(key)
     }
 
+#最优第一张动作
 def player_first(key):
     scores = first_scores(key)
 

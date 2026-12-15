@@ -18,6 +18,7 @@ def graph(s,first=None):
         j = s.par[i]
 
         x = next(unknown) if j==0 else s.val[i]
+
         groups[x].append(i)
 
         if j==0 or j==i:
@@ -50,7 +51,7 @@ def graph(s,first=None):
             if j in ends:
                 a,b = ends[start],ends[j]
 
-                #统一方向
+                #标准化方向
                 if (a=="D" and b=="U") or b=="C":
                     a,b = b,a
 
@@ -67,149 +68,170 @@ def graph(s,first=None):
 
     return s.size,tuple(sorted(parts))
 
-#====================分量评估====================
+#====================分量操作====================
 
-#计算单个分量的特征贡献
-@lru_cache(None)
-def component(kind,n):
-    #环
-    if kind=="O":
-        return (
-            0,
-            2*n,
-            0,
-            0,
-            n if n<=2 else 0,
-            0,
-            0,
-            n,
-            0,
-            2*n
-        )
+#标准化链方向
+def chain(a,b,n):
+    if "CTUD".index(a)>"CTUD".index(b):
+        a,b = b,a
 
-    #链
-    kind = kind.replace("C","D")
-    d = kind.count("D")
+    return a+b,n
 
-    return (
-        d,
-        2*n-2,
-        2-d,
-        int(n==1 and d==2),
-        0,
-        int(n==2 and d==2),
-        d if n>=3 else 0,
-        max(0,n-3),
-        min(d,n-1),
-        2*max(0,n-2)
+#连接两个端点
+def join(parts,a,b):
+    #寻找第一个端点
+    i = next(
+        i for i,(k,n) in enumerate(parts)
+        if a in k
     )
 
-#计算完整特征向量
-@lru_cache(50000)
-def features(key):
-    size,parts = key
+    k,n = parts.pop(i)
+    other = k.replace(a,"",1)
 
-    #常数项及R数量
-    v = [1,2*size]+[0]*10
+    #两个端点属于同一分量
+    if other==b:
+        #自动补全或形成普通环
+        if a=="U" or n>1:
+            parts.append(("O",n))
 
-    for kind,n in parts:
-        v[1] -= 2*n
+        #CT1直接消除
+        return
 
-        for i,x in enumerate(component(kind,n),2):
-            v[i] += x
+    #寻找第二个端点
+    j = next(
+        j for j,(h,m) in enumerate(parts)
+        if b in h
+    )
 
-    return tuple(v)
+    h,m = parts.pop(j)
 
-#====================候选简并====================
+    #合并两条链
+    parts.append(
+        chain(
+            other,
+            h.replace(b,"",1),
+            n+m
+        )
+    )
 
-#玩家候选
-def moves(s,first=None):
-    #所有U等价
-    u = s.status_positions("U")
+#完成本次翻牌后的状态更新
+def finish(parts,second):
+    #第二张翻开后连接CT
+    if second:
+        join(parts,"C","T")
 
-    if u:
-        yield u[0]
+    #自动补全
+    count = sum(
+        k.count("U")
+        for k,n in parts
+    )
 
-    #所有D
-    for i in s.status_positions("D"):
-        if i!=first:
-            yield i
+    if count==2:
+        join(parts,"U","U")
 
-    #每组P保留一个位置
-    for i,j in s.pairs():
-        yield i
-
-#魔女候选
-def replies(s,i):
-    #未知牌
-    if s.par[i]==0:
-        return tuple(dict.fromkeys(s.unused))
-
-    #确定牌或关联牌
-    return tuple(dict.fromkeys(
-        s.val[j] for j in s.equiv_positions(i)
-    ))
-
-#====================状态图搜索====================
-
-class Search:
-    def __init__(self,weights):
-        self.weights = tuple(weights)
-        self.cache = {}
-
-    #下半回合MinMax
-    def second(self,s,a):
-        key = graph(s,a)
-
-        if key not in self.cache:
-            self.cache[key] = min(
-                max(
-                    self.leaf(s,a,b,y)
-                    for y in replies(s,b)
-                )
-                for b in moves(s,a)
-            )
-
-        return self.cache[key]
-
-    #叶节点评估
-    def leaf(self,s,a,b,y):
-        t = s.copy()
-
-        t.update_second(a,b,y)
-
-        if t.val[a]==y:
-            t.remove(a,b)
-
-        key = graph(t)
-
-        #全部消除
-        if not key[1]:
-            return 0.0
-
-        return sum(
-            x*w for x,w in zip(
-                features(key),
-                self.weights,
-                strict=True
-            )
+    elif count==1:
+        i = next(
+            i for i,(k,n) in enumerate(parts)
+            if "U" in k
         )
 
-    #固定第一张后魔女各展示值的评估
-    def first(self,s,a):
-        values = {}
+        k,n = parts[i]
 
-        for x in replies(s,a):
-            t = s.copy()
-            t.update_first(a,x)
+        parts[i] = chain(
+            k.replace("U",""),
+            "D",
+            n
+        )
 
-            values[x] = self.second(t,a)
+    return tuple(sorted(parts))
 
-        return values
+#====================动作与展示====================
 
-    #完整四层MinMax
-    def solve(self,s):
-        return {
-            a:max(self.first(s,a).values())
-            for a in moves(s)
-        }
+#枚举单个分量的全部简并动作
+def cuts(k,n,x):
+    #环
+    if k=="O":
+        yield ("O",n),"*",[
+            chain(x,"D",n)
+        ]
+        return
+
+    a,b = k
+
+    #未知端点
+    if "U" in k:
+        yield ("U",),(k,n),[
+            chain(
+                x,
+                k.replace("U","",1),
+                n
+            )
+        ]
+
+    #确定端点
+    if "D" in k:
+        yield ("D",k,n),"*",[
+            chain(
+                x,
+                k.replace("D","",1),
+                n
+            )
+        ]
+
+    #P边
+    for i in range(1,(n//2+1) if a==b else n):
+        action = ("P",k,n,i)
+
+        #展示左侧
+        yield action,"L",[
+            chain(a,x,i),
+            chain("D",b,n-i)
+        ]
+
+        #展示右侧
+        if a!=b or i*2!=n:
+            yield action,"R",[
+                chain(a,"D",i),
+                chain(x,b,n-i)
+            ]
+
+#====================完整状态转移====================
+
+#返回玩家动作、魔女响应及后继状态
+@lru_cache(20000)
+def branches(key):
+    size,parts = key
+
+    #判断上下半回合
+    second = any(
+        "C" in k
+        for k,n in parts
+    )
+
+    x = "T" if second else "C"
+
+    result = {}
+
+    for i,(k,n) in enumerate(parts):
+        #相同分量简并
+        if i and parts[i-1]==parts[i]:
+            continue
+
+        #移除当前操作分量
+        rest = list(parts[:i]+parts[i+1:])
+
+        #枚举动作及响应
+        for action,reply,added in cuts(k,n,x):
+            child = size,finish(
+                rest+added,
+                second
+            )
+
+            result.setdefault(
+                action,[]
+            ).append((reply,child))
+
+    return tuple(
+        (action,tuple(replies))
+        for action,replies in result.items()
+    )

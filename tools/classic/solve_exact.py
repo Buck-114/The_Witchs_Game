@@ -3,15 +3,15 @@ import time
 from collections import deque
 from pathlib import Path
 
-from modes.classic.transition import branches
+from modes.classic.graph import branches
 
 #====================基础配置====================
 
 #求解规模
-PAIRS = tuple(range(1,13))
+PAIRS = tuple(range(13, 15))
 
 #需要导出完整决策表的规模
-SAVE_PAIRS = (8,)
+SAVE_PAIRS = (range(13, 15))
 
 #输出目录
 OUTPUT = Path("results_exact")

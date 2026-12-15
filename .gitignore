@@ -28,6 +28,12 @@ dist/
 # Blender backup files
 *.blend1
 
+# Oversized result CSVs (> 50 MB, kept out of Git)
+results_exact/exact_11.csv
+results_exact/exact_12.csv
+results_exact/exact_13.csv
+results_exact/exact_14.csv
+
 # OS
 .DS_Store
 Thumbs.db
