@@ -11,7 +11,7 @@ from itertools import product
 from math import ceil
 from pathlib import Path
 from statistics import mean,median,pstdev
-import benchmark as engine
+from . import benchmark as engine
 
 #====================基础配置====================
 
