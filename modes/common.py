@@ -104,9 +104,9 @@ class State:
         return (position, partner)
 
     #====================自动补全====================
-    #仅剩一个未知位置时，其牌值可以直接确定。
-    #仅剩两个未知位置时，可以确定二者的牌值集合。
-    #魔女保留真实牌序，玩家使用剩余牌值建立公开关联。
+    #剩余一个未知位置时直接确定。
+    #剩余两个未知位置且牌值相同时分别确定, 否则建立关联。
+    #魔女保留真实牌序, 玩家根据剩余牌值补全公开信息。
 
     #补全最后一个或两个未知位置
     def complete(self):
@@ -121,11 +121,13 @@ class State:
             for position, value in zip(unknown_positions, self.unused):
                 self.val[position] = value
 
-        first_position = unknown_positions[0]
-        last_position = unknown_positions[-1]
-
-        self.par[first_position] = last_position
-        self.par[last_position] = first_position
+        if unknown_count == 1 or self.unused[0] == self.unused[1]:
+            for position in unknown_positions:
+                self.par[position] = position
+        else:
+            first, second = unknown_positions
+            self.par[first] = second
+            self.par[second] = first
 
         self.unused.clear()
 

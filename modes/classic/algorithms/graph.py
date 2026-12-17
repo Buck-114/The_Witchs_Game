@@ -210,9 +210,13 @@ def resolve_components(components, second):
         for kind, length in components
     )
 
-    #两个未知端点建立关联
+    #两个未知位置属于同一牌面时分别确定, 否则建立关联
     if unknown_count == 2:
-        join_endpoints(components, "U", "U")
+        if ("UU", 1) in components:
+            index = components.index(("UU", 1))
+            components[index] = ("DD", 1)
+        else:
+            join_endpoints(components, "U", "U")
 
     #一个未知端点直接确定
     elif unknown_count == 1:
