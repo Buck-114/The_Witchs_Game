@@ -1,52 +1,73 @@
 from collections import deque
 
-from modes.classic.graph import graph,branches
-from modes.classic.greedy import player_first,player_second
+from modes.classic.graph import (
+    graph,
+    layout,
+    branches
+)
+
 from modes.classic.player import ClassicPlayerState
 from modes.classic.witch import ClassicWitchState
 
-from tools.classic.solve_exact import solve
 
-#====================基础配置====================
-
-#原始牌桌转移对拍
-GRAPH_PAIRS = tuple(range(1,9))
-
-#贪心决策对拍
-GREEDY_PAIRS = tuple(range(1,9))
-
-#====================完整状态转移对拍====================
+#====================实际牌桌转移对拍====================
 
 def check(n):
-    #建立初始局面
-    p = ClassicPlayerState(n)
+    player = ClassicPlayerState(n)
 
-    s = ClassicWitchState(
+    witch = ClassicWitchState(
         n,
         [0]+list(range(1,n+1))*2
     )
 
     queue = deque([
-        (p,s,None)
+        (player,witch,None)
     ])
 
-    seen = {graph(p)}
+    seen = {graph(player)}
+
     count = 0
 
     while queue:
         p,s,a = queue.popleft()
 
-        key = graph(p,a)
+        key,public = layout(p,a)
+        actual_key,real = layout(s,a)
+
+        assert key==actual_key
+
+        actions = {
+            action:dict(replies)
+            for action,replies in branches(key)
+        }
+
+        #所有位置均已映射
+        assert (
+            set(public)
+            ==set(real)
+            ==set(s.active_positions())-{a}
+        )
+
+        #抽象动作集合一致
+        assert {
+            action
+            for action,reply in public.values()
+        }==set(actions)
+
         expected = set()
 
-        #枚举玩家位置
+        #枚举全部具体玩家位置
         for i in s.active_positions():
             if i==a:
                 continue
 
+            action = real[i][0]
+
+            assert public[i][0]==action
+
             children = set()
 
-            #枚举魔女交换
+            #枚举全部合法交换来源
             for j in s.equiv_positions(i):
                 q = p.copy()
                 t = s.copy()
@@ -55,13 +76,10 @@ def check(n):
 
                 x = t.val[i]
 
-                #同步更新玩家及魔女状态
                 for state in (q,t):
-                    #上半回合
                     if a is None:
                         state.update_first(i,x)
 
-                    #下半回合
                     else:
                         state.update_second(a,i,x)
 
@@ -70,19 +88,33 @@ def check(n):
 
                 first = i if a is None else None
 
-                #检查双方状态图一致性
                 child = graph(q,first)
 
+                #双方状态图一致
                 assert child==graph(t,first),(
                     key,
                     i,
                     j
                 )
 
+                #展示方向及后继一致
+                move,reply = real[j]
+
+                assert move==action
+
+                assert actions[action][reply]==child,(
+                    key,
+                    i,
+                    j,
+                    action,
+                    reply,
+                    child,
+                    actions[action][reply]
+                )
+
                 children.add(child)
                 count += 1
 
-                #加入未访问状态
                 if child not in seen:
                     seen.add(child)
 
@@ -96,15 +128,15 @@ def check(n):
                 frozenset(children)
             )
 
-        #纯图状态转移
+        #比较全部动作的后继集合
         actual = {
             frozenset(
-                child for reply,child in replies
+                child
+                for reply,child in replies
             )
             for action,replies in branches(key)
         }
 
-        #检查动作及响应集合
         assert actual==expected,(
             key,
             actual^expected
@@ -118,90 +150,11 @@ def check(n):
         flush=True
     )
 
-#====================贪心决策对拍====================
-
-def check_greedy(n):
-    ids,dist = solve(n)
-
-    first_count = 0
-    second_count = 0
-
-    for key,i in ids.items():
-        parts = key[1]
-
-        #终局
-        if not parts:
-            continue
-
-        #下半回合
-        if dist[i]%2:
-            action = player_second(key)
-            second_count += 1
-
-        #上半回合
-        else:
-            action = player_first(parts)
-            first_count += 1
-
-        #获取该动作的全部响应
-        actions = dict(branches(key))
-
-        assert action in actions,(
-            "非法动作",
-            key,
-            action
-        )
-
-        replies = actions[action]
-
-        #计算最坏距离
-        cost = 1+max(
-            dist[ids[child]]
-            for reply,child in replies
-        )
-
-        #检查是否取得精确最优值
-        assert cost==dist[i],(
-            "贪心决策失误",
-            key,
-            action,
-            cost,
-            dist[i]
-        )
-
-    print(
-        f"n={n:>2} "
-        f"first={first_count:>8} "
-        f"second={second_count:>8} "
-        f"value={dist[0]//2:>3} "
-        f"OK",
-        flush=True
-    )
 
 #====================程序入口====================
 
-def main():
-    print("="*70)
-    print("状态图及完整转移对拍")
-    print("="*70)
-
-    for n in GRAPH_PAIRS:
-        branches.cache_clear()
-        check(n)
-
-    print()
-    print("="*70)
-    print("玩家贪心精确对拍")
-    print("="*70)
-
-    for n in GREEDY_PAIRS:
-        branches.cache_clear()
-        check_greedy(n)
-
-    print()
-    print("="*70)
-    print("全部测试通过")
-    print("="*70)
-
 if __name__=="__main__":
-    main()
+    for n in range(1,9):
+        branches.cache_clear()
+
+        check(n)

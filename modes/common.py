@@ -1,242 +1,270 @@
-class BoardState:
+from copy import copy
+
+
+#====================公共牌桌状态====================
+
+class State:
+    #真实牌桌标识
+    real = False
+
     #====================初始化====================
-    #约定
-    #val中存储一副可能值, par中存储配对状态标识值, unused中存储所有未访问值
-    #par为-1表示移除, 为0表示未访问, 指向自身表示确定, 指向其余下标表示与之配对
-    def __init__(self, size: int, values: list[int], partners: list[int], unused: list[int]):
+
+    def __init__(self,size,values=None,partners=None,unused=None):
         self.size = size
-        self.val = list(values)
-        self.par = list(partners)
-        self.unused = list(unused)
-    #====================查询====================
-    #数值查询
-    def value_at(self, position: int) -> int:
-        return self.val[position]
-    #配对点下标查询
-    def partner_ind(self, position: int) -> int:
-        return self.par[position]
-    #配对点值查询
-    def partner_val(self, position: int) -> int:
-        return self.val[self.par[position]]
-    #状态码查询
-    def status_at(self, position: int) -> str:
-        if self.par[position] == -1:
-            return "R"
-        if self.par[position] == position:
-            return "D"
-        if self.par[position] == 0:
-            return "U"
-        return "P"
-    #====================返回_基础====================
-    #返回未访问数列表
-    def unused_nums(self) -> list[int]:
-        return self.unused
-    #返回剩余牌下标组
-    def active_positions(self) -> tuple[int,...]:
-        return tuple(i for i in range(1,2*self.size+1)
-                     if self.par[i] != -1)
-    #返回对应状态码下标组
-    def status_positions(self, status: str) -> tuple[int,...]:
-        return tuple(i for i in range(1,2*self.size+1)
-                     if self.status_at(i) == status)
-    #返回对应值下标组
-    def value_positions(self, value: int) -> tuple[int,...]:
-        return tuple(i for i in range(1,2*self.size+1)
-                     if self.val[i] == value)
-    #返回对应值状态码组
-    def value_statuses(self, value: int) -> tuple[str,...]:
-        positions = self.value_positions(value)
-        return tuple(self.status_at(position)
-                     for position in positions)
-    #返回所有配对下标二元组
-    def pairs(self) -> tuple[tuple[int,int],...]:
-        return tuple((i,self.par[i])
-                     for i in range(1,2*self.size+1)
-                     if self.par[i] > i)
-    #返回所有等价点
-    def equiv_positions(self, position: int) -> tuple[int,...]:
-        status = self.status_at(position)
-        if status == "D":
-            return (position,)
-        if status == "P":
-            return (position,self.par[position])
-        if status == "U":
-            return self.status_positions("U")
-        return ()
-    #返回状态快照
-    def snapshot(self) -> tuple[tuple[int,...],tuple[int,...],tuple[str,...]]:
-        return (tuple(self.val[1:]),
-                tuple(self.par[1:]),
-                tuple(self.status_at(position)
-                      for position in range(1,2*self.size+1)))
-    #====================返回_贪心====================
-    #返回N情形的所有下标元组
-    #返回格式为(U,)
-    def caseN_positions(self) -> tuple[tuple[int],...]:
-        return tuple((position,)
-                     for position in self.status_positions("U"))
-    #返回D(X)D(X)情形的所有下标元组
-    #返回格式为(D(X),D(X))
-    def caseDxDx_positions(self) -> tuple[tuple[int,int],...]:
-        return tuple(self.value_positions(value)
-                     for value in range(1,self.size+1)
-                     if self.value_statuses(value) == ("D","D"))
-    #返回P1(XY)P2(XY)情形的所有下标元组
-    #返回格式为(P1(X),P2(X))
-    def casePxyPxy_positions(self) -> tuple[tuple[int,int],...]:
-        res = []
-        for value in range(1,self.size+1):
-            statuses = self.value_statuses(value)
-            if statuses == ("P","P"):
-                positions = self.value_positions(value)
-                position1,position2 = positions
-                if self.val[self.par[position1]] == self.val[self.par[position2]]:
-                    res.append(positions)
-        return tuple(res)
-    #返回P(XY)D(X)D(Y)情形的所有下标元组
-    #返回格式为(P(X),P(Y))
-    def casePxyDxDy_positions(self) -> tuple[tuple[int,int],...]:
-        res = []
-        target = (("D","P"),("P","D"))
-        for position_x,position_y in self.pairs():
-            x,y = self.val[position_x],self.val[position_y]
-            statuses_x,statuses_y = self.value_statuses(x),self.value_statuses(y)
-            if statuses_x in target and statuses_y in target:
-                res.append((position_x,position_y))
-        return tuple(res)
-    #返回P(XY)D(X)P(Y)情形的所有下标元组
-    #返回格式为(P(X),P(Y))
-    def casePxyDxPy_positions(self) -> tuple[tuple[int,int],...]:
-        res = []
-        target = ((("D","P"),("P","P")),
-                  (("P","D"),("P","P")),
-                  (("P","P"),("D","P")),
-                  (("P","P"),("P","D")))
-        for position_x,position_y in self.pairs():
-            x,y = self.val[position_x],self.val[position_y]
-            statuses_x,statuses_y = self.value_statuses(x),self.value_statuses(y)
-            if (statuses_x,statuses_y) in target:
-                res.append((position_x,position_y))
-        return tuple(res)
-    #返回P(XY)P(X)P(Y)情形的所有下标元组
-    #返回格式为(P(X),P(Y))
-    def casePxyPxPy_positions(self) -> tuple[tuple[int,int],...]:
-        res = []
-        target = ("P","P")
-        for position_x,position_y in self.pairs():
-            x,y = self.val[position_x],self.val[position_y]
-            statuses_x,statuses_y = self.value_statuses(x),self.value_statuses(y)
-            if statuses_x == target and statuses_y == target:
-                res.append((position_x,position_y))
-        return tuple(res)
-    #返回P(XY)D(X)情形的所有下标元组
-    #返回格式为(P(X),P(Y))
-    def casePxyDx_positions(self) -> tuple[tuple[int,int],...]:
-        res = []
-        target = (("D","P"),("P","D"))
-        for position_x,position_y in self.pairs():
-            x,y = self.val[position_x],self.val[position_y]
-            statuses_x,statuses_y = self.value_statuses(x),self.value_statuses(y)
-            if statuses_x in target or statuses_y in target:
-                res.append((position_x,position_y))
-        return tuple(res)
-    #返回P(XY)P(X)情形的所有下标元组
-    #返回格式为(P(X),P(Y))
-    def casePxyPx_positions(self) -> tuple[tuple[int,int],...]:
-        res = []
-        target = ("P","P")
-        for position_x,position_y in self.pairs():
-            x,y = self.val[position_x],self.val[position_y]
-            statuses_x,statuses_y = self.value_statuses(x),self.value_statuses(y)
-            if statuses_x == target:
-                res.append((position_x,position_y))
-            if statuses_y == target:
-                res.append((position_y,position_x))
-        return tuple(res)
-    #返回贪心情形和对应的位置元组
-    def greedy_case_positions(self):
-        return {
-            "caseDxDx": self.caseDxDx_positions(),
-            "casePxyDxDy": self.casePxyDxDy_positions(),
-            "casePxyPxy": self.casePxyPxy_positions(),
-            "casePxyDxPy": self.casePxyDxPy_positions(),
-            "casePxyDx": self.casePxyDx_positions(),
-            "casePxyPxPy": self.casePxyPxPy_positions(),
-            "casePxyPx": self.casePxyPx_positions(),
-            "caseN": self.caseN_positions()
-        }
-    #返回评估函数所需特征向量
-    def feature_vector(self):
-        return (
-            1.0,
-            float(len(self.status_positions("R"))),
-            float(len(self.status_positions("D"))),
-            float(len(self.status_positions("P"))),
-            float(len(self.status_positions("U"))),
-            float(len(self.caseDxDx_positions())),
-            float(len(self.casePxyPxy_positions())),
-            float(len(self.casePxyDxDy_positions())),
-            float(len(self.casePxyDxPy_positions())),
-            float(len(self.casePxyPxPy_positions())),
-            float(len(self.casePxyDx_positions())),
-            float(len(self.casePxyPx_positions()))
+
+        self.val = (
+            list(values)
+            if values is not None
+            else [0]*(2*size+1)
         )
-    #====================更新====================
-    #充足条件自动补全
-    def complete(self) -> None:
+
+        self.par = (
+            list(partners)
+            if partners is not None
+            else [0]*(2*size+1)
+        )
+
+        if unused is None:
+            unused = (
+                x
+                for x in range(1,size+1)
+                for _ in range(2)
+            )
+
+        self.unused = list(unused)
+
+    #====================基础查询====================
+
+    def value_at(self,i):
+        return self.val[i]
+
+    def partner_ind(self,i):
+        return self.par[i]
+
+    def partner_val(self,i):
+        return self.val[self.par[i]]
+
+    def status_at(self,i):
+        j = self.par[i]
+
+        if j==-1:
+            return "R"
+
+        if j==0:
+            return "U"
+
+        if j==i:
+            return "D"
+
+        return "P"
+
+    #====================位置查询====================
+
+    def unused_nums(self):
+        return self.unused
+
+    def active_positions(self):
+        return tuple(
+            i for i in range(1,2*self.size+1)
+            if self.par[i]!=-1
+        )
+
+    def status_positions(self,status):
+        return tuple(
+            i for i in range(1,2*self.size+1)
+            if self.status_at(i)==status
+        )
+
+    def value_positions(self,value):
+        return tuple(
+            i for i in range(1,2*self.size+1)
+            if self.val[i]==value
+        )
+
+    def value_statuses(self,value):
+        return tuple(
+            self.status_at(i)
+            for i in self.value_positions(value)
+        )
+
+    def pairs(self):
+        return tuple(
+            (i,self.par[i])
+            for i in range(1,2*self.size+1)
+            if self.par[i]>i
+        )
+
+    #返回合法交换来源
+    def equiv_positions(self,i):
+        j = self.par[i]
+
+        if j==-1:
+            return ()
+
+        if j==0:
+            return self.status_positions("U")
+
+        if j==i:
+            return (i,)
+
+        return (i,j)
+
+    #====================状态快照====================
+
+    def snapshot(self):
+        return (
+            tuple(self.val[1:]),
+            tuple(self.par[1:]),
+            tuple(
+                self.status_at(i)
+                for i in range(1,2*self.size+1)
+            )
+        )
+
+    #====================自动补全====================
+
+    def complete(self):
         count = len(self.unused)
+
         if count not in (1,2):
             return
+
         unknown = self.status_positions("U")
-        #仅剩余一个数时补全为D
-        if count == 1:
-            position, = unknown
-            self.val[position] = self.unused[0]
-            self.par[position] = position
-        #仅剩余两个数时补全为P
-        else:
-            first,second = unknown
-            self.val[first],self.val[second] = self.unused
-            self.par[first],self.par[second] = second,first
+
+        if len(unknown)!=count:
+            raise ValueError("未知位置与剩余牌值数量不一致")
+
+        #公共记忆补入推断值
+        if not self.real:
+            for i,x in zip(unknown,self.unused):
+                self.val[i] = x
+
+        #一个未知位置补全为D
+        #两个未知位置补全为P
+        a,b = unknown[0],unknown[-1]
+
+        self.par[a],self.par[b] = b,a
+
         self.unused.clear()
-    #翻开第一张牌立即更新
-    def update_first(self, position_first: int, value_first: int) -> None:
-        #更新未访问数组
-        if self.par[position_first] == 0:
-            self.unused.remove(value_first)
-        #仅P状态存在需要更新的旧配对点
-        partner = self.par[position_first]
-        if partner > 0 and partner != position_first:
-            if value_first != self.val[position_first]:
-                self.val[partner] = self.val[position_first]
-            self.par[partner] = partner
-        #更新自身的值并暂时设置状态码为D
-        self.val[position_first],self.par[position_first] = value_first,position_first
-        #尝试补全
+
+    #====================翻牌更新====================
+
+    #解除原关联关系
+    def expose(self,i,x):
+        j = self.par[i]
+
+        if j==-1:
+            raise ValueError("不能翻开已移除位置")
+
+        if j==0:
+            self.unused.remove(x)
+
+        elif j!=i:
+            if self.val[i]!=x:
+                self.val[j] = self.val[i]
+
+            self.par[j] = j
+
+        self.val[i] = x
+        self.par[i] = i
+
+    #第一张
+    def update_first(self,i,x):
+        self.expose(i,x)
         self.complete()
-    #翻开第二张牌立即更新
-    def update_second(self, position_first: int, position_second: int, value_second: int) -> None:
-        #更新未访问数组
-        if self.par[position_second] == 0:
-            self.unused.remove(value_second)
-        #仅P状态存在需要更新的旧配对点
-        partner = self.par[position_second]
-        if partner > 0 and partner != position_second:
-            if value_second != self.val[position_second]:
-                self.val[partner] = self.val[position_second]
-            self.par[partner] = partner
-        #更新自身的值并将本轮两张牌配对
-        self.val[position_second] = value_second
-        self.par[position_first],self.par[position_second] = position_second,position_first
-        #尝试补全
+
+    #第二张
+    def update_second(self,a,b,y):
+        self.expose(b,y)
+
+        self.par[a],self.par[b] = b,a
+
         self.complete()
-    #翻开两张牌后一并更新
-    def update_full(self, position_first: int, value_first: int, position_second: int, value_second: int) -> None:
-        self.update_first(position_first,value_first)
-        self.update_second(position_first,position_second,value_second)
-    #移除两张牌
-    def remove(self, position_first: int, position_second: int) -> None:
-        self.par[position_first],self.par[position_second] = -1,-1
+
+    #完整回合
+    def update_full(self,a,x,b,y):
+        self.update_first(a,x)
+        self.update_second(a,b,y)
+
+    #====================移除====================
+
+    def remove(self,a,b):
+        self.par[a] = -1
+        self.par[b] = -1
+
     #====================复制====================
-    def copy(self) -> "BoardState":
-        return BoardState(self.size,self.val,self.par,self.unused)
+
+    def copy(self):
+        state = copy(self)
+
+        state.val = self.val.copy()
+        state.par = self.par.copy()
+        state.unused = self.unused.copy()
+
+        return state
+
+
+#兼容原有其他游戏模式
+BoardState = State
+
+
+#====================玩家接口====================
+
+class Player:
+    def __init__(self,state,mode):
+        self.state = state
+        self.size = state.size
+        self.mode = mode
+
+    #====================决策====================
+
+    def choose_first(self,candidates):
+        raise NotImplementedError
+
+    def choose_second(self,a,x,candidates):
+        raise NotImplementedError
+
+    #====================观察====================
+
+    def observe_first(self,i,x):
+        self.state.update_first(i,x)
+
+    def observe_second(self,a,b,y):
+        self.state.update_second(a,b,y)
+
+    #====================结算====================
+
+    def remove(self,a,b):
+        self.state.remove(a,b)
+
+    def finish_turn(self,a,b,matched):
+        if matched:
+            self.remove(a,b)
+
+
+#====================魔女接口====================
+
+class Witch:
+    def __init__(self,state,mode):
+        self.state = state
+        self.mode = mode
+
+    #====================展示====================
+
+    def show(self,i):
+        return self.state.val[i]
+
+    def show_first(self,i,candidates):
+        raise NotImplementedError
+
+    def show_second(self,a,b,candidates):
+        raise NotImplementedError
+
+    #====================结算====================
+
+    def remove(self,a,b):
+        self.state.remove(a,b)
+
+    def finish_turn(self,a,b,matched):
+        if matched:
+            self.remove(a,b)

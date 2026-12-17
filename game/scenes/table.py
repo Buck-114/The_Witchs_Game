@@ -7,7 +7,7 @@ from .base import Scene
 from .ready_options import DIFFICULTIES
 from ..resources import FONTS,ASSETS,scaled_image
 from ..config import DESIGN_SIZE,GOLD
-from modes.classic.session import Session
+from modes.classic.loop import Session
 
 #====================牌桌绘制====================
 

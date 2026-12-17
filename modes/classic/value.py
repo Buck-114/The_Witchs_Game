@@ -1,6 +1,7 @@
 from functools import lru_cache
 
-#====================回合开始价值====================
+
+#====================回合开始解析价值====================
 
 @lru_cache(100000)
 def value(parts):
@@ -9,6 +10,7 @@ def value(parts):
         return 1
 
     base = 0
+
     x = 0
     y = 0
     u = 0
@@ -16,7 +18,8 @@ def value(parts):
     bonus = False
     has_uu = False
 
-    #分量贡献
+    #====================分量贡献====================
+
     for k,n in parts:
         #双确定链
         if k=="DD":
@@ -32,12 +35,14 @@ def value(parts):
         #双未知链
         elif k=="UU":
             has_uu = True
+
             u += 2
 
-            base += 3*n+(n==1)+(n%2)
+            base += 3*n+(n==1)+n%2
 
             if n==1:
                 x += 1
+
             else:
                 bonus = True
                 y += 2-n%2
@@ -47,6 +52,7 @@ def value(parts):
             u += 1
 
             base += 3*n-n%2
+
             y += n%2
 
             if n>1 and n%2:
@@ -57,16 +63,16 @@ def value(parts):
                 f"非法回合开始分量 {(k,n)}"
             )
 
-    #修正项奇偶性
+    #====================修正项====================
+
     parity = x%2
 
-    #修正上限
     if bonus:
         cap = max(x+2,2-parity)
+
     else:
         cap = max(x,parity)
 
-    #修正限制
     limit = y-1
     limit -= (limit-x)%2
 

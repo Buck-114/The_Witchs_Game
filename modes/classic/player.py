@@ -1,436 +1,506 @@
-"""Classic 玩家接口：公共观察行为，以及 IO / UI / Agent 输入方式。"""
 from bisect import insort
-from ..common import BoardState
+
+from ..common import State,Player
 from ..rng import RNG
-from .config import PLAYER_DIFFICULTY
+from .greedy import options
 
-class ClassicPlayerState(BoardState):
-    #====================初始化====================
 
-    def __init__(self, size: int):
-        super().__init__(
-            size,
-            [0]*(2*size+1),
-            [0]*(2*size+1),
-            tuple(i for i in range(1,size+1) for _ in range(2))
-        )
+#====================经典配对玩家状态====================
+
+class ClassicPlayerState(State):
+    pass
+
+
+#====================经典配对玩家接口====================
+
+class ClassicPlayer(Player):
+    def __init__(self,state: ClassicPlayerState,mode: str):
+        super().__init__(state,mode)
+
+
+#====================探索系统====================
 
 class Explore:
-    #====================初始化====================
-
-    def __init__(self, size: int, rng: RNG):
+    def __init__(self,size,rng):
         self.size = 2*size
         self.rng = rng
         self.positions = []
 
-    #====================探索====================
-
-    #第一张和第二张共用排列, 仅在耗尽时洗牌
-    def choose(self, candidates: tuple[int,...]) -> int:
+    def choose(self,candidates):
         available = set(candidates)
-        if not available or min(available)<1 or max(available)>self.size:
+
+        if not available:
+            raise ValueError("不存在未知候选位置")
+
+        if min(available)<1 or max(available)>self.size:
             raise ValueError("探索候选位置无效")
+
         while True:
             if not self.positions:
-                self.positions = self.rng.permutation(self.size)
+                self.positions = self.rng.permutation(
+                    self.size
+                )
+
             position = self.positions.pop()
+
             if position in available:
                 return position
 
-class Forget:
-    #====================初始化====================
 
-    #约定
-    #memories表示当前位置是否存在记忆
-    #types表示当前位置的记忆类型(long, short)
-    #times表示当前位置距离上次更新经过的回合数
-    #refreshed表示本轮已经更新的位置
-    #order表示记忆首次写入顺序
-    #recent表示D状态产生的先后顺序
-    #P表示占用P_slots的位置
-    #D表示占用D_slots的位置
-    #P_slots表示普通长期记忆槽数量
-    #D_slots表示确定信息专用记忆槽数量
-    #limit表示短期记忆可保留的未更新回合数
-    #prob表示短期记忆单次更新时的遗忘概率
-    def __init__(self, size: int, slots: int | None = None, limit: int = 0,
-                 prob: float = 0, seed: int | None = None, *,
-                 P_slots: int | None = None, D_slots: int = 1):
+#====================遗忘系统====================
+
+class Forget:
+    def __init__(self,size,slots=None,limit=0,prob=0,
+                 seed=None,*,P_slots=None,D_slots=1):
+
         if slots is not None and P_slots is not None:
-            raise ValueError("slots和P_slots不能同时指定")
+            raise ValueError("不能同时指定slots和P_slots")
+
         self.size = size
-        self.P_slots = P_slots if P_slots is not None else (2 if slots is None else slots)
+
+        self.P_slots = (
+            P_slots
+            if P_slots is not None
+            else 2 if slots is None
+            else slots
+        )
+
         self.D_slots = D_slots
-        if not 0<=self.P_slots<=2*size or not 0<=D_slots<=2*size or limit<0 or not 0<=prob<=1:
-            raise ValueError("遗忘参数超出范围")
+
+        if not 0<=self.P_slots<=2*size:
+            raise ValueError("P槽数量非法")
+
+        if not 0<=self.D_slots<=2*size:
+            raise ValueError("D槽数量非法")
+
+        if limit<0 or not 0<=prob<=1:
+            raise ValueError("遗忘参数非法")
+
         self.slots = self.P_slots+self.D_slots
+
         self.limit = limit
         self.prob = prob
+
         self.rng = RNG(seed)
+
         self.memories = [False]*(2*size+1)
         self.types = [None]*(2*size+1)
         self.times = [0]*(2*size+1)
+
         self.refreshed = set()
+
         self.order = {}
         self.recent = []
+
         self.P = set()
         self.D = set()
 
-    #长期记忆数量
+    #====================记忆管理====================
+
     @property
-    def slot_cnt(self) -> int:
+    def slot_cnt(self):
         return len(self.P)+len(self.D)
 
-    #====================记忆操作====================
+    def push(self,i):
+        if not self.memories[i]:
+            self.types[i] = "short"
+            self.order[i] = None
 
-    #写入或刷新记忆
-    def push(self, position: int) -> None:
-        if not self.memories[position]:
-            self.types[position] = "short"
-            self.order[position] = None
-        self.memories[position] = True
-        self.times[position] = 0
-        self.refreshed.add(position)
+        self.memories[i] = True
+        self.times[i] = 0
 
-    #移除记忆
-    def pop(self, position: int) -> None:
-        if position in self.recent:
-            self.recent.remove(position)
-        self.order.pop(position,None)
-        self.P.discard(position)
-        self.D.discard(position)
-        self.refreshed.discard(position)
-        self.memories[position] = False
-        self.types[position] = None
-        self.times[position] = 0
+        self.refreshed.add(i)
 
-    #====================槽位分配====================
+    def pop(self,i):
+        if i in self.recent:
+            self.recent.remove(i)
 
-    #同步状态并重新分配长期记忆槽
-    def sync(self, state: ClassicPlayerState) -> None:
-        known = {i for i in self.order if state.par[i]>0}
-        current = {i for i in known if state.par[i]==i}
+        self.order.pop(i,None)
 
-        #保留原有P槽
+        self.P.discard(i)
+        self.D.discard(i)
+
+        self.refreshed.discard(i)
+
+        self.memories[i] = False
+        self.types[i] = None
+        self.times[i] = 0
+
+    #====================记忆槽分配====================
+
+    def sync(self,state):
+        known = {
+            i for i in self.order
+            if state.par[i]>0
+        }
+
+        current = {
+            i for i in known
+            if state.par[i]==i
+        }
+
+        #保留P槽
         self.P &= known
 
-        #更新D产生顺序
-        self.recent = [i for i in self.recent if i in current]
+        #更新确定信息产生顺序
+        self.recent = [
+            i for i in self.recent
+            if i in current
+        ]
+
         for i in self.order:
             if i in current and i not in self.recent:
                 self.recent.append(i)
 
-        #分配D槽, 新记忆优先, 禁止P槽迁移
-        candidates = [i for i in reversed(self.recent) if i not in self.P]
-        self.D = set(candidates[:self.D_slots])
+        #D槽优先保留新确定信息
+        candidates = [
+            i for i in reversed(self.recent)
+            if i not in self.P
+        ]
 
-        #分配P槽, 旧记忆优先, 允许D借用
+        self.D = set(
+            candidates[:self.D_slots]
+        )
+
+        #P槽优先保留旧信息
         for i in self.order:
             if len(self.P)>=self.P_slots:
                 break
+
             if i in known and i not in self.D:
                 self.P.add(i)
 
-        #同步记忆类型
+        #同步类型
         for i in known:
-            self.types[i] = "long" if i in self.P or i in self.D else "short"
+            self.types[i] = (
+                "long"
+                if i in self.P or i in self.D
+                else "short"
+            )
 
-    #====================记忆更新====================
+    #====================遗忘结算====================
 
-    #仅结算本轮未刷新的短期记忆
-    def update(self) -> None:
-        for position in range(1,2*self.size+1):
-            if self.types[position]!="short" or position in self.refreshed:
-                continue
-            self.times[position] += 1
-
-            #超时遗忘
-            if self.times[position]>self.limit:
-                self.pop(position)
+    def update(self):
+        for i in range(1,2*self.size+1):
+            if self.types[i]!="short":
                 continue
 
-            #概率遗忘
+            if i in self.refreshed:
+                continue
+
+            self.times[i] += 1
+
+            if self.times[i]>self.limit:
+                self.pop(i)
+                continue
+
             if self.prob and self.rng.random()<self.prob:
-                self.pop(position)
+                self.pop(i)
 
-class ClassicPlayer:
-    #====================初始化====================
 
-    def __init__(self, state: ClassicPlayerState, mode: str):
-        self.state = state
-        self.size = state.size
-        self.mode = mode
-
-    #====================操作====================
-
-    #选择第一张牌
-    def choose_first(self, candidates: tuple[int,...]) -> int:
-        pass
-
-    #选择第二张牌
-    def choose_second(self, position_first: int, value_first: int, candidates: tuple[int,...]) -> int:
-        pass
-
-    #接收第一张牌
-    def observe_first(self, position_first: int, value_first: int) -> None:
-        self.state.update_first(position_first,value_first)
-
-    #接收第二张牌
-    def observe_second(self, position_first: int, position_second: int, value_second: int) -> None:
-        self.state.update_second(position_first,position_second,value_second)
-
-    #移除已配对牌组
-    def remove(self, position_first: int, position_second: int) -> None:
-        self.state.remove(position_first,position_second)
-
-    #结束回合
-    def finish_turn(self, position_first: int, position_second: int, matched: bool) -> None:
-        if matched:
-            self.remove(position_first,position_second)
+#====================控制台玩家====================
 
 class ClassicIOPlayer(ClassicPlayer):
-    #====================初始化====================
+    def choose_first(self,candidates):
+        return int(
+            input(f"选择第一张牌{candidates} ")
+        )
 
-    def __init__(self, state: ClassicPlayerState, mode: str):
-        super().__init__(state,mode)
+    def choose_second(self,a,x,candidates):
+        return int(
+            input(f"第一张牌为{x}，选择第二张牌{candidates} ")
+        )
 
-    #====================操作====================
 
-    #选择第一张牌
-    def choose_first(self, candidates: tuple[int,...]) -> int:
-        return int(input(f"选择第一张牌(可选值{candidates}): "))
-
-    #选择第二张牌
-    def choose_second(self, position_first: int, value_first: int, candidates: tuple[int,...]) -> int:
-        return int(input(f"选择第二张牌(可选值{candidates}): "))
+#====================图形界面玩家====================
 
 class ClassicUIPlayer(ClassicPlayer):
-    #====================初始化====================
+    #选牌由UI负责
+    def choose_first(self,candidates):
+        raise RuntimeError("等待玩家选择第一张牌")
 
-    def __init__(self, state: ClassicPlayerState, mode: str):
-        super().__init__(state,mode)
+    def choose_second(self,a,x,candidates):
+        raise RuntimeError("等待玩家选择第二张牌")
 
-    #====================操作====================
 
-    #选择第一张牌
-    def choose_first(self, candidates: tuple[int,...]) -> None:
-        pass
-
-    #选择第二张牌
-    def choose_second(self, position_first: int, value_first: int, candidates: tuple[int,...]) -> None:
-        pass
+#====================Agent玩家====================
 
 class ClassicAgentPlayer(ClassicPlayer):
-    #====================初始化====================
-
-    def __init__(self, state: ClassicPlayerState, mode: str, forget: Forget | None = None):
+    def __init__(self,state,mode,forget=None):
         super().__init__(state,mode)
+
         if forget is not None and forget.size!=self.size:
             raise ValueError("记忆模型与牌组大小不一致")
+
         self.forget = forget
+
         if self.forget is not None:
             self.remember_known()
             self.forget.sync(self.state)
             self.forget.refreshed.clear()
 
-    #====================接收卡牌====================
+    #====================记忆刷新====================
 
-    #同步主动翻牌、被动解除配对和自动补全
-    def refresh(self, position: int, partner: int) -> None:
+    def remember_known(self):
         if self.forget is None:
             return
-        self.forget.push(position)
-        if partner>0 and partner!=position:
+
+        for i in self.state.active_positions():
+            if self.state.par[i]>0 and not self.forget.memories[i]:
+                self.forget.push(i)
+
+    def refresh(self,i,partner):
+        if self.forget is None:
+            return
+
+        self.forget.push(i)
+
+        if partner>0 and partner!=i:
             self.forget.push(partner)
+
         self.remember_known()
 
-    #接收第一张牌
-    def observe_first(self, position_first: int, value_first: int) -> None:
-        partner = self.state.partner_ind(position_first)
-        super().observe_first(position_first,value_first)
-        self.refresh(position_first,partner)
+    #====================观察====================
 
-    #接收第二张牌
-    def observe_second(self, position_first: int, position_second: int, value_second: int) -> None:
-        partner = self.state.partner_ind(position_second)
-        super().observe_second(position_first,position_second,value_second)
-        self.refresh(position_second,partner)
+    def observe_first(self,i,x):
+        partner = self.state.par[i]
+
+        super().observe_first(i,x)
+
+        self.refresh(i,partner)
+
+    def observe_second(self,a,b,y):
+        partner = self.state.par[b]
+
+        super().observe_second(a,b,y)
+
+        self.refresh(b,partner)
 
     #====================遗忘====================
 
-    #记录当前已知但尚未记忆的位置
-    def remember_known(self) -> None:
+    def drop(self,i):
         if self.forget is None:
             return
-        for position in self.state.active_positions():
-            if self.state.par[position]>0 and not self.forget.memories[position]:
-                self.forget.push(position)
 
-    #遗忘一个位置和其配对的所有信息并将值放回未访问
-    def drop(self, position: int) -> None:
-        if self.forget is None or not 1<=position<=2*self.size:
+        j = self.state.par[i]
+
+        if j<=0:
             return
-        partner = self.state.partner_ind(position)
-        if partner<=0:
-            return
-        positions = (position,) if partner==position else (position,partner)
+
+        positions = (i,) if i==j else (i,j)
+
         for pos in positions:
-            insort(self.state.unused,self.state.val[pos])
-            self.state.val[pos],self.state.par[pos] = 0,0
+            insort(
+                self.state.unused,
+                self.state.val[pos]
+            )
+
+            self.state.val[pos] = 0
+            self.state.par[pos] = 0
+
             self.forget.pop(pos)
 
-    #丢弃失效记忆
-    def update_memory(self) -> None:
+    def update_memory(self):
         if self.forget is None:
             return
-        for position in self.state.active_positions():
-            if self.state.par[position]>0 and not self.forget.memories[position]:
-                self.drop(position)
 
-        #尝试补全并记录推断产生的记忆
+        for i in self.state.active_positions():
+            if self.state.par[i]>0 and not self.forget.memories[i]:
+                self.drop(i)
+
         self.state.complete()
+
         self.remember_known()
 
-    #====================回合结算====================
+    #====================结算====================
 
-    #移除已配对牌组
-    def remove(self, position_first: int, position_second: int) -> None:
-        super().remove(position_first,position_second)
+    def remove(self,a,b):
+        super().remove(a,b)
+
         if self.forget is not None:
-            self.forget.pop(position_first)
-            self.forget.pop(position_second)
+            self.forget.pop(a)
+            self.forget.pop(b)
 
-    #结束回合
-    def finish_turn(self, position_first: int, position_second: int, matched: bool) -> None:
-        super().finish_turn(position_first,position_second,matched)
+    def finish_turn(self,a,b,matched):
+        super().finish_turn(a,b,matched)
+
         if self.forget is None:
             return
 
-        #分配长期记忆槽
         self.forget.sync(self.state)
-
-        #结算短期记忆遗忘
         self.forget.update()
 
-        #同步遗忘及自动补全
         self.update_memory()
 
-        #清空本轮刷新记录
         self.forget.refreshed.clear()
 
+
+#====================Case贪心玩家====================
+
 class ClassicGreedyPlayer(ClassicAgentPlayer):
-    #====================初始化====================
+    strategy = "classic"
 
-    cases = ("caseDxDx","casePxyDxDy","casePxyPxy","casePxyDxPy","casePxyDx","casePxyPxPy","casePxyPx","caseN")
-
-    def __init__(self, state: ClassicPlayerState, mode: str, forget: Forget | None = None, *, seed: int | None = None):
+    def __init__(self,state,mode,forget=None,*,seed=None):
         super().__init__(state,mode,forget)
+
         root = RNG(seed)
+
         self.seed = root.seed
         self.rng = root.fork("player")
-        self.explore = Explore(self.size,root.fork("explore"))
-        if forget is not None and seed is not None:
+
+        self.explore = Explore(
+            state.size,
+            root.fork("explore")
+        )
+
+        if forget is not None:
             forget.rng = root.fork("forget")
-        self.case = "caseN"
+
+        self.case = ""
         self.positions = ()
 
     #====================难度接口====================
 
-    #根据记忆参数创建玩家
     @classmethod
-    def from_difficulty(cls, state: ClassicPlayerState, mode: str, *,
-                        slots: int | None = None, P_slots: int | None = None,
-                        D_slots: int = 1, limit: int = 0, prob: float = 0,
-                        seed: int | None = None):
-        forget = Forget(state.size,slots,limit,prob,P_slots=P_slots,D_slots=D_slots)
-        return cls(state,mode,forget,seed=RNG(seed).seed)
+    def from_difficulty(cls,state,mode,*,seed=None,**params):
+        forget = Forget(
+            state.size,
+            **params
+        )
 
-    #====================记忆刷新====================
+        return cls(
+            state,
+            mode,
+            forget,
+            seed=seed
+        )
 
-    #刷新选中Case涉及的牌值及其配对位置
-    def refresh_case(self) -> None:
+    #====================关联记忆刷新====================
+
+    def refresh_case(self):
         if self.forget is None:
             return
-        state = self.state
-        values = {state.val[i] for i in self.positions if state.par[i]>0}
-        for i in state.active_positions():
-            if state.par[i]>0 and state.val[i] in values:
+
+        s = self.state
+
+        values = {
+            s.val[i] for i in self.positions
+        }
+
+        for i in s.active_positions():
+            if s.par[i]>0 and s.val[i] in values:
                 self.forget.push(i)
-                if state.par[i]!=i:
-                    self.forget.push(state.par[i])
 
-    #====================操作====================
+                if s.par[i]!=i:
+                    self.forget.push(s.par[i])
 
-    #选择第一张牌的策略
-    def choose_case_first(self) -> None:
-        positions = self.state.greedy_case_positions()
-        for case in self.cases:
-            if not positions[case]:
-                continue
-            self.case = case
-            if case=="caseN":
-                self.positions = (self.explore.choose(self.state.status_positions("U")),)
-            else:
-                self.positions = self.rng.choice(positions[case])
-                self.refresh_case()
-            return
-        raise RuntimeError("不存在可执行的贪心策略")
+    #====================统一选牌====================
 
-    #选择第二张牌的策略
-    def choose_case_second(self, position_first: int, value_first: int) -> None:
-        for pos in self.state.value_positions(value_first):
-            if pos!=position_first:
-                self.case = "caseCxDx" if self.state.status_at(pos)=="D" else "caseCxPx"
-                self.positions = (pos,)
-                self.refresh_case()
-                return
-        self.case = "caseCxN"
-        self.positions = (self.explore.choose(self.state.status_positions("U")),)
+    def choose(self,choices,first=None):
+        case,groups = options(
+            self.state,
+            self.strategy,
+            first
+        )
 
-    #选择第一张牌
-    def choose_first(self, candidates: tuple[int,...]) -> int:
-        self.choose_case_first()
-        if self.positions[0] not in candidates:
-            raise ValueError(f"非法选牌位置 {self.positions[0]}")
+        self.case = case
+
+        #探索未知位置
+        if groups is None:
+            unknown = tuple(
+                i for i in choices
+                if self.state.par[i]==0
+            )
+
+            pos = self.explore.choose(unknown)
+
+            self.positions = (pos,)
+
+        #选择已知牌组
+        else:
+            available = set(choices)
+
+            candidates = tuple(
+                group for group in groups
+                if group[0] in available
+            )
+
+            if not candidates:
+                raise ValueError(
+                    f"不存在合法候选位置 {case}"
+                )
+
+            self.positions = self.rng.choice(candidates)
+
+            self.refresh_case()
+
         return self.positions[0]
 
-    #选择第二张牌
-    def choose_second(self, position_first: int, value_first: int, candidates: tuple[int,...]) -> int:
-        self.choose_case_second(position_first,value_first)
-        if self.positions[0] not in candidates:
-            raise ValueError(f"非法选牌位置 {self.positions[0]}")
-        return self.positions[0]
+    def choose_first(self,choices):
+        return self.choose(choices)
+
+    def choose_second(self,a,x,choices):
+        return self.choose(choices,a)
+
+
+#====================图贪心玩家====================
 
 class ClassicStrongFullGreedyPlayer(ClassicGreedyPlayer):
-    #====================初始化====================
+    strategy = "graph"
 
-    cases = ("caseDxDx","casePxyDxDy","casePxyPxy","casePxyPxPy","casePxyPx","caseN","casePxyDxPy","casePxyDx")
+    def __init__(self,state,*,seed=None):
+        super().__init__(
+            state,
+            "full",
+            seed=seed
+        )
 
-    def __init__(self, state: ClassicPlayerState, *, seed: int | None = None):
-        super().__init__(state,"full",seed=seed)
 
-    #====================难度接口====================
+#====================玩家创建接口====================
 
-    #强Bot固定完全记忆
-    @classmethod
-    def from_difficulty(cls, state: ClassicPlayerState, mode: str, **kwargs):
-        raise ValueError("强Bot固定使用完全记忆")
+def create_player(state: ClassicPlayerState,mode: str,
+                  params=None,seed=None) -> ClassicPlayer:
 
-    def choose_case_second(self, position_first: int, value_first: int) -> None:
-        for pos in self.state.value_positions(value_first):
-            if pos!=position_first:
-                if self.state.status_at(pos)=="D":
-                    self.case = "caseCxDx"
-                    self.positions = (pos,)
-                elif self.case=="caseN" and self.state.status_positions("U"):
-                    # 第一张牌来自caseN探索时继续探索U，避免落入caseCxPx；
-                    # 其他case沿既有P组结构处理，保证PxyPxy/PxyPx等判定不被破坏。
-                    self.case = "caseCxN"
-                    self.positions = (self.explore.choose(self.state.status_positions("U")),)
-                else:
-                    self.case = "caseCxPx"
-                    self.positions = (pos,)
-                self.refresh_case()
-                return
-        self.case = "caseCxN"
-        self.positions = (self.explore.choose(self.state.status_positions("U")),)
+    #控制台玩家
+    if params=="io":
+        return ClassicIOPlayer(state,mode)
+
+    #图形界面玩家
+    if params=="ui":
+        return ClassicUIPlayer(state,mode)
+
+    #图贪心
+    if params in ("graph","strong"):
+        if mode!="full":
+            raise ValueError("图贪心仅支持完全配对")
+
+        return ClassicStrongFullGreedyPlayer(
+            state,
+            seed=seed
+        )
+
+    #完全记忆Case贪心
+    if params is None or params=="classic":
+        return ClassicGreedyPlayer(
+            state,
+            mode,
+            seed=seed
+        )
+
+    #带遗忘的Case贪心
+    if not isinstance(params,dict):
+        p,d,limit,prob = params
+
+        params = {
+            "P_slots":min(p,2*state.size),
+            "D_slots":min(d,2*state.size),
+            "limit":limit,
+            "prob":prob
+        }
+
+    return ClassicGreedyPlayer.from_difficulty(
+        state,
+        mode,
+        seed=seed,
+        **params
+    )

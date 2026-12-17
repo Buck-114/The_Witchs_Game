@@ -6,10 +6,11 @@ from bisect import insort
 
 class RacePlayerState(BoardState):
     #====================初始化====================
-    def __init__(self, size: int):
+    def __init__(self, size: int, fate: int):
         super().__init__(size, [0]*(2*size+1), [0]*(2*size+1), tuple(i
                                                                for i in range(1, size+1)
                                                                for _ in range(2)))
+        self.fate = fate
 
     #====================遗忘====================
 

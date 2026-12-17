@@ -1,72 +1,137 @@
 from collections import defaultdict
 from functools import lru_cache
 
+
 #====================状态图====================
 
-#构建标准状态图
 def graph(s,first=None):
+    return layout(s,first)[0]
+
+
+#构建标准状态图及实际位置映射
+def layout(s,first=None):
     if first is not None and s.par[first]!=first:
         raise ValueError("首张牌必须已经翻开")
 
     groups = defaultdict(list)
+
     active = s.active_positions()
     unknown = iter(s.unused)
+
     ends = {}
 
-    #建立同值位置关系
+    #====================同值关系====================
+
     for i in active:
         j = s.par[i]
 
-        x = next(unknown) if j==0 else s.val[i]
+        x = (
+            next(unknown)
+            if j==0 and not s.real
+            else s.val[i]
+        )
 
         groups[x].append(i)
 
-        if j==0 or j==i:
-            ends[i] = "C" if i==first else "U" if j==0 else "D"
+        if j in (0,i):
+            ends[i] = (
+                "C" if i==first
+                else "U" if j==0
+                else "D"
+            )
 
-    #建立同值连接
     mate = {}
 
     for a,b in groups.values():
         mate[a],mate[b] = b,a
 
+    #====================遍历分量====================
+
     seen = set()
     parts = []
+    moves = {}
 
-    #优先遍历链，其次遍历环
     for start in (*ends,*active):
         if start in seen:
             continue
 
         i = start
-        n = 0
+        edges = []
 
         while True:
             j = mate[i]
 
             seen.update((i,j))
-            n += 1
 
-            #到达链的另一端
             if j in ends:
-                a,b = ends[start],ends[j]
-
-                #标准化方向
-                if (a=="D" and b=="U") or b=="C":
-                    a,b = b,a
-
-                parts.append((a+b,n))
                 break
 
-            #沿P边继续
             i = s.par[j]
 
-            #回到起点
+            edges.append((j,i))
+
             if i==start:
-                parts.append(("O",n))
                 break
 
-    return s.size,tuple(sorted(parts))
+        #====================环====================
+
+        if start not in ends:
+            ring = ("O",len(edges))
+
+            parts.append(ring)
+
+            for a,b in edges:
+                moves[a] = moves[b] = (ring,"*")
+
+            continue
+
+        #====================链====================
+
+        n = len(edges)+1
+        h = chain(ends[start],ends[j],n)[0]
+
+        parts.append((h,n))
+
+        #统一方向
+        if ends[start]!=h[0]:
+            edges = [
+                (b,a)
+                for a,b in reversed(edges)
+            ]
+
+        #端点映射
+        for pos in (start,j):
+            if ends[pos]=="U":
+                moves[pos] = (
+                    ("U",),
+                    (h,n)
+                )
+
+            elif ends[pos]=="D":
+                moves[pos] = (
+                    ("D",h,n),
+                    "*"
+                )
+
+        #关联边映射
+        same = h[0]==h[1]
+
+        for t,(a,b) in enumerate(edges,1):
+            #镜像简并
+            if same and 2*t>n:
+                t,a,b = n-t,b,a
+
+            action = ("P",h,n,t)
+
+            moves[a] = (action,"L")
+
+            moves[b] = (
+                action,
+                "L" if same and 2*t==n else "R"
+            )
+
+    return (s.size,tuple(sorted(parts))),moves
+
 
 #====================分量操作====================
 
@@ -77,27 +142,27 @@ def chain(a,b,n):
 
     return a+b,n
 
+
 #连接两个端点
 def join(parts,a,b):
-    #寻找第一个端点
     i = next(
         i for i,(k,n) in enumerate(parts)
         if a in k
     )
 
     k,n = parts.pop(i)
+
     other = k.replace(a,"",1)
 
-    #两个端点属于同一分量
+    #同一分量闭合
     if other==b:
-        #自动补全或形成普通环
         if a=="U" or n>1:
             parts.append(("O",n))
 
         #CT1直接消除
         return
 
-    #寻找第二个端点
+    #连接其他分量
     j = next(
         j for j,(h,m) in enumerate(parts)
         if b in h
@@ -105,7 +170,6 @@ def join(parts,a,b):
 
     h,m = parts.pop(j)
 
-    #合并两条链
     parts.append(
         chain(
             other,
@@ -114,21 +178,23 @@ def join(parts,a,b):
         )
     )
 
-#完成本次翻牌后的状态更新
+
+#====================翻牌结算====================
+
 def finish(parts,second):
-    #第二张翻开后连接CT
     if second:
         join(parts,"C","T")
 
-    #自动补全
     count = sum(
         k.count("U")
         for k,n in parts
     )
 
+    #剩余两个未知端点
     if count==2:
         join(parts,"U","U")
 
+    #剩余一个未知端点
     elif count==1:
         i = next(
             i for i,(k,n) in enumerate(parts)
@@ -145,9 +211,9 @@ def finish(parts,second):
 
     return tuple(sorted(parts))
 
-#====================动作与展示====================
 
-#枚举单个分量的全部简并动作
+#====================动作及响应====================
+
 def cuts(k,n,x):
     #环
     if k=="O":
@@ -178,8 +244,10 @@ def cuts(k,n,x):
             )
         ]
 
-    #P边
-    for i in range(1,(n//2+1) if a==b else n):
+    #关联边
+    end = n//2+1 if a==b else n
+
+    for i in range(1,end):
         action = ("P",k,n,i)
 
         #展示左侧
@@ -195,14 +263,13 @@ def cuts(k,n,x):
                 chain(x,b,n-i)
             ]
 
-#====================完整状态转移====================
 
-#返回玩家动作、魔女响应及后继状态
+#====================纯图状态转移====================
+
 @lru_cache(20000)
 def branches(key):
     size,parts = key
 
-    #判断上下半回合
     second = any(
         "C" in k
         for k,n in parts
@@ -217,14 +284,12 @@ def branches(key):
         if i and parts[i-1]==parts[i]:
             continue
 
-        #移除当前操作分量
         rest = list(parts[:i]+parts[i+1:])
 
-        #枚举动作及响应
         for action,reply,added in cuts(k,n,x):
-            child = size,finish(
-                rest+added,
-                second
+            child = (
+                size,
+                finish(rest+added,second)
             )
 
             result.setdefault(
