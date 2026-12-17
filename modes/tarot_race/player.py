@@ -2,6 +2,7 @@
 import random
 
 from ..common import *
+from bisect import insort
 
 class RacePlayerState(BoardState):
     #====================初始化====================
