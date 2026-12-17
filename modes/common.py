@@ -4,12 +4,11 @@ from copy import copy
 #====================公共牌桌状态====================
 
 class State:
-    #真实牌桌标识
-    real = False
+    mode = None
 
     #====================初始化====================
 
-    def __init__(self,size,values=None,partners=None,unused=None):
+    def __init__(self, size, values = None, partners = None):
         self.size = size
 
         self.val = (
@@ -24,173 +23,123 @@ class State:
             else [0]*(2*size+1)
         )
 
-        if unused is None:
-            unused = (
-                x
-                for x in range(1,size+1)
-                for _ in range(2)
-            )
-
-        self.unused = list(unused)
+        self.unused = [
+            x for x in range(1,size+1)
+            for _ in range(2)
+        ]
+        for position in range(1, 2*size+1):
+            if self.val[position] > 0:
+                self.unused.remove[self.val[position]]
 
     #====================基础查询====================
 
-    def value_at(self,i):
-        return self.val[i]
+    def status_at(self, position):
+        partner = self.par[position]
 
-    def partner_ind(self,i):
-        return self.par[i]
-
-    def partner_val(self,i):
-        return self.val[self.par[i]]
-
-    def status_at(self,i):
-        j = self.par[i]
-
-        if j==-1:
+        if partner == -1:
             return "R"
-
-        if j==0:
+        if partner == 0:
             return "U"
-
-        if j==i:
+        if partner == position:
             return "D"
-
-        return "P"
+        else:
+            return "P"
 
     #====================位置查询====================
 
-    def unused_nums(self):
-        return self.unused
-
     def active_positions(self):
         return tuple(
-            i for i in range(1,2*self.size+1)
-            if self.par[i]!=-1
+            i for i in range(1, 2*self.size+1)
+            if self.par[i] != -1
         )
 
-    def status_positions(self,status):
+    def status_positions(self, status):
         return tuple(
-            i for i in range(1,2*self.size+1)
-            if self.status_at(i)==status
+            i for i in range(1, 2*self.size+1)
+            if self.status_at(i) == status
         )
 
-    def value_positions(self,value):
+    def value_positions(self, value):
         return tuple(
-            i for i in range(1,2*self.size+1)
-            if self.val[i]==value
-        )
-
-    def value_statuses(self,value):
-        return tuple(
-            self.status_at(i)
-            for i in self.value_positions(value)
+            i for i in range(1, 2*self.size+1)
+            if self.val[i] == value
         )
 
     def pairs(self):
         return tuple(
-            (i,self.par[i])
-            for i in range(1,2*self.size+1)
-            if self.par[i]>i
+            (i, self.par[i])
+            for i in range(1, 2*self.size+1)
+            if self.par[i] > i
         )
 
     #返回合法交换来源
-    def equiv_positions(self,i):
-        j = self.par[i]
+    def equiv_positions(self, position):
+        partner = self.par[position]
 
-        if j==-1:
+        if partner == -1:
             return ()
-
-        if j==0:
+        if partner == 0:
             return self.status_positions("U")
-
-        if j==i:
-            return (i,)
-
-        return (i,j)
-
-    #====================状态快照====================
-
-    def snapshot(self):
-        return (
-            tuple(self.val[1:]),
-            tuple(self.par[1:]),
-            tuple(
-                self.status_at(i)
-                for i in range(1,2*self.size+1)
-            )
-        )
+        if partner == position:
+            return (position, )
+        else:
+            return (position, partner)
 
     #====================自动补全====================
 
     def complete(self):
-        count = len(self.unused)
 
+        count = len(self.unused)
         if count not in (1,2):
             return
-
         unknown = self.status_positions("U")
 
-        if len(unknown)!=count:
-            raise ValueError("未知位置与剩余牌值数量不一致")
-
         #公共记忆补入推断值
-        if not self.real:
-            for i,x in zip(unknown,self.unused):
-                self.val[i] = x
+        if self.mode != "witch":
+            for position, value in zip(unknown,self.unused):
+                self.val[position] = value
 
         #一个未知位置补全为D
         #两个未知位置补全为P
-        a,b = unknown[0],unknown[-1]
-
-        self.par[a],self.par[b] = b,a
+        position_first, position_last = unknown[0], unknown[-1]
+        self.par[position_first], self.par[position_last] = position_last, position_first
 
         self.unused.clear()
 
     #====================翻牌更新====================
 
     #解除原关联关系
-    def expose(self,i,x):
-        j = self.par[i]
+    def expose(self, position, value):
+        partner = self.par[position]
 
-        if j==-1:
+        if partner == -1:
             raise ValueError("不能翻开已移除位置")
+        if partner == 0:
+            self.unused.remove(value)
+        elif partner != position:
+            if self.val[partner] == value:
+                self.val[partner] = self.val[position]
+            self.par[partner] = partner
 
-        if j==0:
-            self.unused.remove(x)
+        self.val[position] = value
+        self.par[position] = position
 
-        elif j!=i:
-            if self.val[i]!=x:
-                self.val[j] = self.val[i]
-
-            self.par[j] = j
-
-        self.val[i] = x
-        self.par[i] = i
-
-    #第一张
-    def update_first(self,i,x):
-        self.expose(i,x)
+    #第一张牌翻开后更新
+    def update_first(self, position_first, value_first):
+        self.expose(position_first, value_first)
         self.complete()
 
-    #第二张
-    def update_second(self,a,b,y):
-        self.expose(b,y)
-
-        self.par[a],self.par[b] = b,a
-
+    #第二张牌翻开后更新
+    def update_second(self, position_first, position_second, value_second):
+        self.expose(position_second, value_second)
+        self.par[position_first], self.par[position_second] = position_second, position_first
         self.complete()
-
-    #完整回合
-    def update_full(self,a,x,b,y):
-        self.update_first(a,x)
-        self.update_second(a,b,y)
 
     #====================移除====================
 
-    def remove(self,a,b):
-        self.par[a] = -1
-        self.par[b] = -1
+    def remove(self, position_first, position_second):
+        self.par[position_first] = -1
+        self.par[position_second] = -1
 
     #====================复制====================
 
@@ -203,43 +152,38 @@ class State:
 
         return state
 
-
-#兼容原有其他游戏模式
-BoardState = State
-
-
 #====================玩家接口====================
 
 class Player:
-    def __init__(self,state,mode):
+    def __init__(self, state, mode):
         self.state = state
         self.size = state.size
         self.mode = mode
 
     #====================决策====================
 
-    def choose_first(self,candidates):
+    def choose_first(self, candidates):
         raise NotImplementedError
 
-    def choose_second(self,a,x,candidates):
+    def choose_second(self, position_first, value_first, candidates):
         raise NotImplementedError
 
     #====================观察====================
 
-    def observe_first(self,i,x):
-        self.state.update_first(i,x)
+    def observe_first(self, position_first, value_first):
+        self.state.update_first(position_first, value_first)
 
-    def observe_second(self,a,b,y):
-        self.state.update_second(a,b,y)
+    def observe_second(self, position_first, position_second, value_second):
+        self.state.update_second(position_first, position_second, value_second)
 
     #====================结算====================
 
-    def remove(self,a,b):
-        self.state.remove(a,b)
+    def remove(self, position_first, position_second):
+        self.state.remove(position_first, position_second)
 
-    def finish_turn(self,a,b,matched):
+    def finish_turn(self, position_first, position_second, matched):
         if matched:
-            self.remove(a,b)
+            self.remove(position_first, position_second)
 
 
 #====================魔女接口====================
@@ -251,20 +195,20 @@ class Witch:
 
     #====================展示====================
 
-    def show(self,i):
-        return self.state.val[i]
+    def show(self, position):
+        return self.state.val[position]
 
-    def show_first(self,i,candidates):
+    def show_first(self, position_first, candidates):
         raise NotImplementedError
 
-    def show_second(self,a,b,candidates):
+    def show_second(self, position_first, position_second, candidates):
         raise NotImplementedError
 
     #====================结算====================
 
-    def remove(self,a,b):
-        self.state.remove(a,b)
+    def remove(self, position_first, position_second):
+        self.state.remove(position_first, position_second)
 
-    def finish_turn(self,a,b,matched):
+    def finish_turn(self, position_first, position_second, matched):
         if matched:
-            self.remove(a,b)
+            self.remove(position_first, position_second)

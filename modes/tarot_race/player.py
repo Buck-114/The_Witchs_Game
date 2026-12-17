@@ -1,31 +1,16 @@
-"""Classic 玩家接口：公共观察行为，以及 IO / UI / Agent 输入方式。"""
 import random
 
-from ..common import *
 from bisect import insort
 
-class RacePlayerState(BoardState):
-    #====================初始化====================
-    def __init__(self, size: int, fate: int):
-        super().__init__(size, [0]*(2*size+1), [0]*(2*size+1), tuple(i
-                                                               for i in range(1, size+1)
-                                                               for _ in range(2)))
+from ..common import State
+
+
+class RacePlayerState(State):
+    def __init__(self,size,fate=0):
+        super().__init__(size)
+
         self.fate = fate
-
-    #====================遗忘====================
-
-    #遗忘一个位置和其配对的所有信息并将值放回未访问
-    def forget(self, position: int) -> None:
-        partner = self.partner_ind(position)
-        if partner == position:
-            insort(self.unused, self.val[position])
-            self.val[position], self.par[position] = 0, 0
-        else:
-            insort(self.unused, self.val[position])
-            insort(self.unused, self.val[partner])
-            self.val[position], self.par[position] = 0, 0
-            self.val[partner], self.par[partner] = 0, 0
-
+        
 class RacePlayer:
     #====================初始化====================
     def __init__(self, state: RacePlayerState, name: str, score: int, goal: int):

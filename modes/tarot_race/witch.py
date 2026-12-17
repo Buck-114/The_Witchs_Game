@@ -1,14 +1,10 @@
-"""Classic 魔女接口：只提出交换决策，评测机执行真实交换。"""
 import random
 
-from ..common import *
+from ..common import State
 
-class RaceWitchState(BoardState):
-    #====================初始化====================
-    def __init__(self, size: int, values: list[int]):
-        super().__init__(size, values, [0]*(2*size+1), tuple(i 
-                                                             for i in range(1, size+1)
-                                                             for _ in range(2)))
+
+class RaceWitchState(State):
+    real = True
 
     #====================换牌====================
     def swap(self, position_first: int, position_second: int) -> None:

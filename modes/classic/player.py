@@ -8,31 +8,29 @@ from .greedy import options
 #====================经典配对玩家状态====================
 
 class ClassicPlayerState(State):
-    pass
-
+    mode = "player"
 
 #====================经典配对玩家接口====================
 
 class ClassicPlayer(Player):
-    def __init__(self,state: ClassicPlayerState,mode: str):
-        super().__init__(state,mode)
+    def __init__(self, state: ClassicPlayerState, mode: str):
+        super().__init__(state, mode)
 
 
 #====================探索系统====================
 
 class Explore:
-    def __init__(self,size,rng):
+    def __init__(self, size, rng):
         self.size = 2*size
         self.rng = rng
         self.positions = []
 
-    def choose(self,candidates):
+    def choose(self, candidates):
         available = set(candidates)
 
         if not available:
             raise ValueError("不存在未知候选位置")
-
-        if min(available)<1 or max(available)>self.size:
+        if min(available) < 1 or max(available) > self.size:
             raise ValueError("探索候选位置无效")
 
         while True:
@@ -40,48 +38,30 @@ class Explore:
                 self.positions = self.rng.permutation(
                     self.size
                 )
-
             position = self.positions.pop()
 
             if position in available:
                 return position
 
 
-#====================遗忘系统====================
-
 class Forget:
-    def __init__(self,size,slots=None,limit=0,prob=0,
-                 seed=None,*,P_slots=None,D_slots=1):
-
-        if slots is not None and P_slots is not None:
-            raise ValueError("不能同时指定slots和P_slots")
-
+    def __init__(self, size, *, P_slots, D_slots, limit, prob):
         self.size = size
 
-        self.P_slots = (
-            P_slots
-            if P_slots is not None
-            else 2 if slots is None
-            else slots
-        )
-
+        self.P_slots = P_slots
         self.D_slots = D_slots
 
         if not 0<=self.P_slots<=2*size:
             raise ValueError("P槽数量非法")
-
         if not 0<=self.D_slots<=2*size:
             raise ValueError("D槽数量非法")
-
         if limit<0 or not 0<=prob<=1:
             raise ValueError("遗忘参数非法")
-
-        self.slots = self.P_slots+self.D_slots
 
         self.limit = limit
         self.prob = prob
 
-        self.rng = RNG(seed)
+        self.rng = None
 
         self.memories = [False]*(2*size+1)
         self.types = [None]*(2*size+1)
@@ -97,34 +77,30 @@ class Forget:
 
     #====================记忆管理====================
 
-    @property
-    def slot_cnt(self):
-        return len(self.P)+len(self.D)
+    def push(self, position):
+        if not self.memories[position]:
+            self.types[position] = "short"
+            self.order[position] = None
 
-    def push(self,i):
-        if not self.memories[i]:
-            self.types[i] = "short"
-            self.order[i] = None
+        self.memories[position] = True
+        self.times[position] = 0
 
-        self.memories[i] = True
-        self.times[i] = 0
+        self.refreshed.add(position)
 
-        self.refreshed.add(i)
+    def pop(self, position):
+        if position in self.recent:
+            self.recent.remove(position)
 
-    def pop(self,i):
-        if i in self.recent:
-            self.recent.remove(i)
+        self.order.pop(position, None)
 
-        self.order.pop(i,None)
+        self.P.discard(position)
+        self.D.discard(position)
 
-        self.P.discard(i)
-        self.D.discard(i)
+        self.refreshed.discard(position)
 
-        self.refreshed.discard(i)
-
-        self.memories[i] = False
-        self.types[i] = None
-        self.times[i] = 0
+        self.memories[position] = False
+        self.types[position] = None
+        self.times[position] = 0
 
     #====================记忆槽分配====================
 
@@ -201,14 +177,14 @@ class Forget:
 #====================控制台玩家====================
 
 class ClassicIOPlayer(ClassicPlayer):
-    def choose_first(self,candidates):
+    def choose_first(self, candidates):
         return int(
             input(f"选择第一张牌{candidates} ")
         )
 
-    def choose_second(self,a,x,candidates):
+    def choose_second(self, position_first, value_first, candidates):
         return int(
-            input(f"第一张牌为{x}，选择第二张牌{candidates} ")
+            input(f"第一张牌为{value_first}，选择第二张牌{candidates} ")
         )
 
 
@@ -216,18 +192,18 @@ class ClassicIOPlayer(ClassicPlayer):
 
 class ClassicUIPlayer(ClassicPlayer):
     #选牌由UI负责
-    def choose_first(self,candidates):
+    def choose_first(self, candidates):
         raise RuntimeError("等待玩家选择第一张牌")
 
-    def choose_second(self,a,x,candidates):
+    def choose_second(self, position_first, value_first, candidates):
         raise RuntimeError("等待玩家选择第二张牌")
 
 
 #====================Agent玩家====================
 
 class ClassicAgentPlayer(ClassicPlayer):
-    def __init__(self,state,mode,forget=None):
-        super().__init__(state,mode)
+    def __init__(self, state, mode, forget=None):
+        super().__init__(state, mode)
 
         if forget is not None and forget.size!=self.size:
             raise ValueError("记忆模型与牌组大小不一致")
@@ -246,48 +222,48 @@ class ClassicAgentPlayer(ClassicPlayer):
             return
 
         for i in self.state.active_positions():
-            if self.state.par[i]>0 and not self.forget.memories[i]:
+            if self.state.par[i] > 0 and not self.forget.memories[i]:
                 self.forget.push(i)
 
-    def refresh(self,i,partner):
+    def refresh(self, position, partner):
         if self.forget is None:
             return
 
-        self.forget.push(i)
+        self.forget.push(position)
 
-        if partner>0 and partner!=i:
+        if partner > 0 and partner != position:
             self.forget.push(partner)
 
         self.remember_known()
 
     #====================观察====================
 
-    def observe_first(self,i,x):
-        partner = self.state.par[i]
+    def observe_first(self, position_first, value_first):
+        partner_first = self.state.par[position_first]
 
-        super().observe_first(i,x)
+        super().observe_first(position_first, value_first)
 
-        self.refresh(i,partner)
+        self.refresh(position_first, partner_first)
 
-    def observe_second(self,a,b,y):
-        partner = self.state.par[b]
+    def observe_second(self, position_first, position_second, value_second):
+        partner_second = self.state.par[position_second]
 
-        super().observe_second(a,b,y)
+        super().observe_second(position_first, position_second, value_second)
 
-        self.refresh(b,partner)
+        self.refresh(position_second, partner_second)
 
     #====================遗忘====================
 
-    def drop(self,i):
+    def drop(self, position):
         if self.forget is None:
             return
 
-        j = self.state.par[i]
+        partner = self.state.par[position]
 
-        if j<=0:
+        if partner <= 0:
             return
 
-        positions = (i,) if i==j else (i,j)
+        positions = (position, ) if position==partner else (position, partner)
 
         for pos in positions:
             insort(
@@ -305,7 +281,7 @@ class ClassicAgentPlayer(ClassicPlayer):
             return
 
         for i in self.state.active_positions():
-            if self.state.par[i]>0 and not self.forget.memories[i]:
+            if self.state.par[i] > 0 and not self.forget.memories[i]:
                 self.drop(i)
 
         self.state.complete()
@@ -314,15 +290,15 @@ class ClassicAgentPlayer(ClassicPlayer):
 
     #====================结算====================
 
-    def remove(self,a,b):
-        super().remove(a,b)
+    def remove(self, position_first, position_second):
+        super().remove(position_first, position_second)
 
         if self.forget is not None:
-            self.forget.pop(a)
-            self.forget.pop(b)
+            self.forget.pop(position_first)
+            self.forget.pop(position_second)
 
-    def finish_turn(self,a,b,matched):
-        super().finish_turn(a,b,matched)
+    def finish_turn(self, position_first, position_second, matched):
+        super().finish_turn(position_first, position_second, matched)
 
         if self.forget is None:
             return
@@ -358,22 +334,6 @@ class ClassicGreedyPlayer(ClassicAgentPlayer):
 
         self.case = ""
         self.positions = ()
-
-    #====================难度接口====================
-
-    @classmethod
-    def from_difficulty(cls,state,mode,*,seed=None,**params):
-        forget = Forget(
-            state.size,
-            **params
-        )
-
-        return cls(
-            state,
-            mode,
-            forget,
-            seed=seed
-        )
 
     #====================关联记忆刷新====================
 
@@ -445,7 +405,7 @@ class ClassicGreedyPlayer(ClassicAgentPlayer):
 
 #====================图贪心玩家====================
 
-class ClassicStrongFullGreedyPlayer(ClassicGreedyPlayer):
+class ClassicGraphPlayer(ClassicGreedyPlayer):
     strategy = "graph"
 
     def __init__(self,state,*,seed=None):
@@ -459,7 +419,7 @@ class ClassicStrongFullGreedyPlayer(ClassicGreedyPlayer):
 #====================玩家创建接口====================
 
 def create_player(state: ClassicPlayerState,mode: str,
-                  params=None,seed=None) -> ClassicPlayer:
+                  params="classic",seed=None) -> ClassicPlayer:
 
     #控制台玩家
     if params=="io":
@@ -470,17 +430,17 @@ def create_player(state: ClassicPlayerState,mode: str,
         return ClassicUIPlayer(state,mode)
 
     #图贪心
-    if params in ("graph","strong"):
+    if params=="graph":
         if mode!="full":
             raise ValueError("图贪心仅支持完全配对")
 
-        return ClassicStrongFullGreedyPlayer(
+        return ClassicGraphPlayer(
             state,
             seed=seed
         )
 
     #完全记忆Case贪心
-    if params is None or params=="classic":
+    if params=="classic":
         return ClassicGreedyPlayer(
             state,
             mode,
@@ -488,19 +448,22 @@ def create_player(state: ClassicPlayerState,mode: str,
         )
 
     #带遗忘的Case贪心
-    if not isinstance(params,dict):
-        p,d,limit,prob = params
+    if not isinstance(params,tuple) or len(params)!=4:
+        raise ValueError("非法玩家策略")
 
-        params = {
-            "P_slots":min(p,2*state.size),
-            "D_slots":min(d,2*state.size),
-            "limit":limit,
-            "prob":prob
-        }
+    p,d,limit,prob = params
 
-    return ClassicGreedyPlayer.from_difficulty(
+    forget = Forget(
+        state.size,
+        P_slots=min(p,2*state.size),
+        D_slots=min(d,2*state.size),
+        limit=limit,
+        prob=prob
+    )
+
+    return ClassicGreedyPlayer(
         state,
         mode,
-        seed=seed,
-        **params
+        forget,
+        seed=seed
     )

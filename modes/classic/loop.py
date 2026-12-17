@@ -49,9 +49,8 @@ class ClassicGame:
     #====================创建对局====================
 
     @classmethod
-    def create(cls,n: int,mode: str,seed=None,
-               difficulty=None,strong=False,*,
-               player=None,witch=("greedy",0)):
+    def create(cls,n: int,mode: str,seed=None,*,
+               player="classic",witch="greedy"):
 
         if n<1:
             raise ValueError("牌对数量必须为正数")
@@ -59,18 +58,6 @@ class ClassicGame:
         if mode not in ("single","full"):
             raise ValueError("非法游戏目标")
 
-        #兼容原来的测试接口
-        if sum((
-            strong,
-            difficulty is not None,
-            player is not None
-        ))>1:
-            raise ValueError("重复指定玩家策略")
-
-        if player is None:
-            player = "graph" if strong else difficulty
-
-        #初始化随机源
         root = RNG(seed)
 
         #生成牌组
@@ -106,7 +93,6 @@ class ClassicGame:
             root.seed
         )
 
-        #创建对局
         game = cls(n,p,w,mode)
 
         game.seed = root.seed
@@ -311,13 +297,6 @@ class ClassicGame:
             self.play_turn()
 
         return self.round
-
-
-#====================兼容原有创建接口====================
-
-create_game = ClassicGame.create
-Session = ClassicGame.from_config
-
 
 #====================控制台对局====================
 

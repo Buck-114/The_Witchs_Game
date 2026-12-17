@@ -1,4 +1,3 @@
-from ..common import *
 from .player import *
 from .witch import *
 

@@ -127,37 +127,6 @@ def player_first(parts):
     #剩余奇数环
     return parts[0]
 
-
-#====================第二张候选简并====================
-
-def second_candidate(action):
-    t = action[0]
-
-    if t=="U":
-        return True
-
-    if t=="O":
-        n = action[1]
-
-        return n>=3 and n%2==1
-
-    if t=="D":
-        return action[1]=="CD"
-
-    _,k,n,i = action
-
-    if i!=1:
-        return False
-
-    if k in ("CU","CD","UU"):
-        return True
-
-    if k=="UD":
-        return n>=3 and n%2==1
-
-    return False
-
-
 #====================图贪心第二张====================
 
 def player_second(key):
@@ -556,17 +525,6 @@ def witch(key,action):
             return "L"
 
     return "R"
-
-
-#====================魔女兼容接口====================
-
-def witch_first(key,action):
-    return witch(key,action)
-
-
-def witch_second(key,action):
-    return witch(key,action)
-
 
 #====================贪心路径直接响应====================
 

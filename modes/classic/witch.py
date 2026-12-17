@@ -8,7 +8,7 @@ from .greedy import single_witch,witch
 #====================魔女真实状态====================
 
 class ClassicWitchState(State):
-    real = True
+    mode = "witch"
 
     def __init__(self,size,values):
         super().__init__(size,values)
@@ -146,10 +146,6 @@ class ClassicWitch(Witch):
                 self.state.swap(a,b)
 
                 self.swaps += 1
-
-
-#兼容现有实验工具
-ClassicGreedyWitch = ClassicWitch
 
 
 #====================魔女创建接口====================

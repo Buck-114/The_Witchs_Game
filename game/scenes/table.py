@@ -7,7 +7,7 @@ from .base import Scene
 from .ready_options import DIFFICULTIES
 from ..resources import FONTS,ASSETS,scaled_image
 from ..config import DESIGN_SIZE,GOLD
-from modes.classic.loop import Session
+from modes.classic.loop import ClassicGame
 
 #====================牌桌绘制====================
 
@@ -131,7 +131,7 @@ class Table(Scene):
 
         #创建对局
         self.pool = ThreadPoolExecutor(max_workers=1)
-        self.game = Session(c,self.witch)
+        self.game = ClassicGame.from_config(c,self.witch)
 
         #卡牌布局
         self.grid = layout(c["n"])
