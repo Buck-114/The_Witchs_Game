@@ -26,7 +26,7 @@ def boundary(key):
     if key.finished:
         return payoff(own, opponent)
 
-    if key.cycle < EXHAUSTED:
+    if key.cycle < key.initial_limit*FATIGUE_INTERVAL:
         return None
 
     if not all(part in (("DD", 1), ("CD", 1)) for part in key.components):
@@ -174,7 +174,7 @@ def check_pairs(values, actions):
         if ("DD", 1) not in key.components:
             continue
 
-        if key.cycle >= EXHAUSTED:
+        if key.cycle >= key.initial_limit*FATIGUE_INTERVAL:
             stage = "永久疲倦"
         else:
             stage = "临时疲倦" if key.rest else "亢奋"

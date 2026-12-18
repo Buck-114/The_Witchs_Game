@@ -1,3 +1,5 @@
+from modes.tarot_race.config import FATIGUE_INITIAL
+
 #====================玩法配置====================
 
 #玩法分类
@@ -55,7 +57,8 @@ PLAYER_COUNTS = (2, 3, 4)
 
 #====================选项生成====================
 
-def options(mode, online=False, players=2):
+# 根据玩法及当前牌对数生成配置项
+def options(mode, online = False, players = 2, size = 12):
     if mode not in TITLES:
         raise ValueError(f"未知游戏模式：{mode}")
 
@@ -85,8 +88,39 @@ def options(mode, online=False, players=2):
     if classic or duel:
         add("pairing", "配对方式", PAIRING, "single", PAIRING_NAMES)
 
-    #卡牌对数
-    add("n", "卡牌对数", pairs, count, unit=" 对")
+    #========== 卡牌对数 ==========
+    add(
+        "n",
+        "卡牌对数 n" if race and not online else "卡牌对数",
+        pairs,
+        count,
+        unit = " 对"
+    )
+
+    #========== 本地塔罗竞速参数 ==========
+    if race and not online:
+        add(
+            "g",
+            "目标分数 g",
+            range(1, size+1),
+            size//2,
+            unit = " 分"
+        )
+
+        add(
+            "s",
+            "命运牌数 s",
+            range(size+1),
+            0,
+            unit = " 对"
+        )
+
+        add(
+            "M",
+            "魔女初始上限 M",
+            range(max(22, FATIGUE_INITIAL)+1),
+            FATIGUE_INITIAL
+        )
 
     #观察时间
     if mode != "witch":
@@ -115,10 +149,6 @@ def options(mode, online=False, players=2):
     elif duel and not online:
         add("player_bot", "对手玩家难度", range(len(DIFFICULTIES)), 2, DIFFICULTIES)
         add("witch_bot", "对手魔女难度", range(len(DIFFICULTIES)), 2, DIFFICULTIES)
-
-    #塔罗竞速难度
-    elif race and not online:
-        add("player_bot", "对手玩家难度", range(len(RACE_TIERS)), 2, RACE_TIERS)
 
     #命运对战人数及难度
     elif fate and not online:

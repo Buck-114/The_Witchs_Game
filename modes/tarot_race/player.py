@@ -1,23 +1,17 @@
-#====================塔罗竞速玩家====================
-#每名玩家独立维护自己的牌桌状态。
-#双方接收相同的公开观察结果，分别完成信息更新。
-#玩家决策只能使用自身状态及当前公开对局信息。
-
+#========== 塔罗竞速玩家 ==========
 from dataclasses import dataclass
 
 from ..common import State
+from .algorithms.greedy import choose_position
+from .config import FATIGUE_INITIAL
 
 
-#====================玩家牌桌状态====================
-#玩家只记录已经观察或能够推断出的牌值。
-#未知位置不保存真实牌面。
-
+#========== 玩家牌桌状态 ==========
 class RacePlayerState(State):
     mode = "player"
 
 
-#====================回合信息====================
-#双方共享公开规则和计分信息, 各自维护独立的观察牌桌。
+#========== 回合信息 ==========
 @dataclass(frozen = True)
 class RaceView:
     turn: int
@@ -33,40 +27,25 @@ class RaceView:
     first_explored: bool = False
     destiny: tuple[int, ...] = ()
     destiny_score: int = 2
+    initial_limit: int = FATIGUE_INITIAL
 
 
-#====================玩家接口====================
-#玩家独立完成牌面观察及回合结算。
-#具体玩家通过重写choose方法实现不同的操作模式。
-
+#========== 玩家接口 ==========
 class RacePlayer:
-    #初始化玩家牌桌
+    # 初始化玩家独立牌桌
     def __init__(self, state: RacePlayerState):
         self.state = state
 
-    #====================玩家选牌====================
-    #第一张决策时opened为空。
-    #第二张决策时opened包含第一张牌的位置及牌值。
-
-    #根据自身牌桌及对局信息选择合法位置
+    # 根据自身牌桌及公开信息选择合法位置
     def choose(self, view: RaceView, candidates: tuple[int, ...]) -> int:
         raise NotImplementedError
 
-    #====================牌面观察====================
-    #正常翻牌和魔女启示共用单张观察逻辑。
-    #翻开关联位置时，同时确定原关联位置的牌值。
-
-    #观察指定位置并执行自动补全
+    # 观察指定位置并执行自动补全
     def observe(self, position, value):
         self.state.expose(position, value)
         self.state.complete()
 
-    #====================回合结算====================
-    #配对成功时移除两个位置。
-    #亢奋阶段配对失败时建立关联关系。
-    #疲倦阶段配对失败时保留两个确定位置。
-
-    #根据公开结算结果更新玩家牌桌
+    # 根据公开结算结果更新玩家牌桌
     def finish_turn(self, first, second, matched, hidden):
         if matched:
             self.state.remove(first, second)
@@ -75,28 +54,29 @@ class RacePlayer:
             self.state.par[second] = first
 
 
-#====================随机玩家====================
-#从全部合法位置中随机选择一张牌。
-#主要用于基础规则测试及后续策略对照。
+#========== 贪心玩家 ==========
+class RaceBot(RacePlayer):
+    # 根据玩家记忆及公开信息选择合法位置
+    def choose(self, view, candidates):
+        return choose_position(self.state, view, candidates)
 
+
+#========== 随机玩家 ==========
 class RaceRandomPlayer(RacePlayer):
-    #初始化玩家牌桌及独立随机源
+    # 初始化玩家牌桌及独立随机源
     def __init__(self, state, rng):
         super().__init__(state)
 
         self.rng = rng
 
-    #等概率选择一个合法位置
+    # 等概率选择一个合法位置
     def choose(self, view, candidates):
         return self.rng.choice(candidates)
 
 
-#====================控制台玩家====================
-#通过控制台输入实际翻牌位置。
-#非法输入不会消耗行动机会。
-
+#========== 控制台玩家 ==========
 class RaceIOPlayer(RacePlayer):
-    #读取并检查玩家输入的位置
+    # 读取并检查玩家输入的位置
     def choose(self, view, candidates):
         while True:
             try:
@@ -113,25 +93,24 @@ class RaceIOPlayer(RacePlayer):
             print("请选择合法位置")
 
 
-#====================图形界面玩家====================
-#真人翻牌操作由界面直接提交给对局流程。
-#玩家实例仍然负责观察牌面及维护自身状态。
-
+#========== 图形界面玩家 ==========
 class RaceUIPlayer(RacePlayer):
-    #等待界面提交翻牌位置
+    # 真人翻牌由界面直接提交
     def choose(self, view, candidates):
         raise RuntimeError("等待界面提交翻牌位置")
 
 
-#====================玩家创建接口====================
-#不同玩家分别创建独立的RacePlayerState。
-#允许直接传入自定义玩家实例，方便后续接入Bot。
+#========== 玩家创建接口 ==========
 
+# 根据策略创建独立玩家实例
 def create_player(size, strategy, rng):
     if isinstance(strategy, RacePlayer):
         return strategy
 
     state = RacePlayerState(size)
+
+    if strategy == "bot":
+        return RaceBot(state)
 
     if strategy == "random":
         return RaceRandomPlayer(state, rng)

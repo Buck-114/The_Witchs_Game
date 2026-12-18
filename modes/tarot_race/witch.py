@@ -35,8 +35,13 @@ class RaceWitch:
     #====================初始化====================
     #初始牌序、秘密交换及启示分别使用独立随机源。
 
-    #生成真实牌序并初始化魔女周期
-    def __init__(self, size, root):
+    # 生成真实牌序并初始化魔女周期
+    def __init__(self, size, root, initial_limit = FATIGUE_INITIAL):
+        if type(initial_limit) is not int or initial_limit < 0:
+            raise ValueError("魔女初始上限必须为非负整数")
+
+        self.initial_limit = initial_limit
+
         values = [
             value
             for value in range(1, size+1)
@@ -58,29 +63,27 @@ class RaceWitch:
         self.cycle = 0
         self.rest = 0
 
-    #====================公开状态====================
-    #疲倦上限及启示节点根据已完成周期计算。
-    #疲倦上限降至零后不再恢复亢奋状态。
+    #========== 魔女状态判断 ==========
 
-    #返回当前周期的疲倦上限
+    # 当前周期的进度条上限
     @property
     def limit(self):
         return max(
             0,
-            FATIGUE_INITIAL-self.cycle//FATIGUE_INTERVAL
+            self.initial_limit-self.cycle//FATIGUE_INTERVAL
         )
 
-    #返回当前周期的启示节点
+    # 当前周期的启示节点
     @property
     def revelation(self):
         return (self.limit+1)//2
 
-    #判断是否已经永久疲倦
+    # 判断是否永久疲倦
     @property
     def exhausted(self):
         return self.limit == 0
 
-    #判断是否处于临时疲倦或永久疲倦状态
+    # 判断是否处于疲倦状态
     @property
     def tired(self):
         return self.exhausted or self.rest > 0
@@ -139,11 +142,9 @@ class RaceWitch:
             self.fatigue = 0
             self.rest = 0
 
-    #====================回合结算====================
-    #魔女独立处理移除、交换、探索判定及疲倦变化。
-    #返回值只表示是否需要发动启示，不公开秘密交换结果。
+    #========== 回合结算 ==========
 
-    #结算当前回合并返回启示触发结果
+    # 处理配对、交换、疲倦变化及启示触发
     def finish_turn(self, first, second, matched):
         explored = (
             first in self._unknown
@@ -151,8 +152,7 @@ class RaceWitch:
         )
         self._unknown.clear()
 
-        #====================配对成功====================
-
+        # 配对成功
         if matched:
             self.state.remove(first, second)
 
@@ -161,15 +161,11 @@ class RaceWitch:
 
             return trigger
 
-        #====================永久疲倦====================
-        #不再交换牌值，每回合尝试发动启示。
-
+        # 永久疲倦, 禁止交换并触发启示
         if self.exhausted:
             return True
 
-        #====================临时疲倦====================
-        #保留两个确定位置，减少剩余持续时间。
-
+        # 临时疲倦, 禁止交换
         if self.rest > 0:
             self.rest -= 1
 
@@ -178,24 +174,20 @@ class RaceWitch:
 
             return False
 
-        #====================亢奋====================
-        #建立关联关系，并按照固定概率秘密交换真实牌值。
-
+        # 亢奋状态建立关联
         self.state.par[first] = second
         self.state.par[second] = first
 
         if self.swap_rng.random() < SWAP_RATE:
             self.state.swap(first, second)
 
-        #本回合已经探索未知位置
+        # 探索未知位置不积累疲倦
         if explored:
             return False
 
-        #积攒疲倦值
         self.fatigue += 1
 
         if self.fatigue == self.limit:
             self.rest = FATIGUE_DURATION
 
-        #仅在疲倦值实际增加时检查启示节点
         return self.fatigue == self.revelation

@@ -183,16 +183,23 @@ class Ready(Scene):
 
         self.refresh_options()
 
-    #刷新配置项
+    # 刷新配置项
     def refresh_options(self):
         players = self.config.get("players", 2)
-        self.rows = options(self.mode, self.online, players)
+        size = self.config.get("n", 12)
+
+        self.rows = options(
+            self.mode,
+            self.online,
+            players,
+            size
+        )
 
         for key, name, values, labels, default in self.rows:
             if self.config.get(key) not in values:
                 self.config[key] = default
 
-        self.selected = max(0, min(self.selected, len(self.rows) - 1))
+        self.selected = max(0, min(self.selected, len(self.rows)-1))
         self.roller.follow(len(self.rows), self.selected, True)
 
     #切换玩法
@@ -226,7 +233,7 @@ class Ready(Scene):
         self.roller.follow(count, self.roller.target+index-self.selected)
         self.selected = index % count
 
-    #修改配置项
+    # 调整指定配置项
     def adjust(self, index, delta):
         if self.ready or not 0 <= index < len(self.rows):
             return
@@ -234,18 +241,33 @@ class Ready(Scene):
         key, name, values, labels, default = self.rows[index]
         current = values.index(self.config[key])
 
-        #循环选项
+        # 循环选项
         if key in CYCLE_KEYS:
-            target = (current + delta) % len(values)
+            target = (current+delta)%len(values)
         else:
-            target = max(0, min(len(values) - 1, current + delta))
+            target = max(0, min(len(values)-1, current+delta))
 
         if current == target:
             return
 
         self.config[key] = values[target]
 
-        #人数变化
+        # 调整牌对数时同步限制目标和命运牌数
+        if key == "n" and self.mode == "tarot_race" and not self.online:
+            size = values[target]
+            goal = self.config["g"]
+
+            self.config["g"] = (
+                size//2
+                if goal == values[current]//2
+                else min(goal, size)
+            )
+
+            self.config["s"] = min(self.config["s"], size)
+
+            self.refresh_options()
+
+        # 人数变化
         if key == "players":
             self.refresh_options()
 
@@ -323,11 +345,12 @@ class Ready(Scene):
             self.adjust(index, delta)
             self.hold_time = HOLD_INTERVAL
 
-    #====================确认操作====================
+    #========== 确认操作 ==========
     def confirm_action(self):
         self.stop_hold()
         config = self.export_config()
-        #联机准备
+
+        # 联机准备
         if self.online:
             self.ready = not self.ready
             if self.on_ready is not None:
@@ -336,9 +359,13 @@ class Ready(Scene):
                 state = "已准备" if self.ready else "已取消准备"
                 self.chat.receive("系统", state)
             return
-        #本地开始
+
+        # 本地开始
         if self.on_start is not None:
             self.on_start(self.mode, config)
+        elif self.mode == "tarot_race":
+            from .race import RaceTable
+            self.app.change_scene(RaceTable(self.app, self, config))
         else:
             from .table import Table
             self.app.change_scene(Table(self.app, self, self.mode, config))

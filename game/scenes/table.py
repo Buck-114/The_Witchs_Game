@@ -352,7 +352,7 @@ class Table(Scene):
 
     #====================卡牌绘制====================
 
-    def draw_card(self,screen,i,rect,mouse):
+    def draw_card(self, screen, i, rect, mouse, player = None, opened = None):
         g = self.game
         r = rect.copy()
 
@@ -394,7 +394,8 @@ class Table(Scene):
 
         #牌面
         if face:
-            img = self.faces[g.opened[i]]
+            values = g.opened if opened is None else opened
+            img = self.faces[values[i]]
 
             #严格观察模式
             if self.strict:
@@ -461,7 +462,7 @@ class Table(Scene):
 
         #====================辅助记忆====================
 
-        s = g.player.state
+        s = g.player.state if player is None else player.state
         mark = ""
 
         #魔女视角显示真实值

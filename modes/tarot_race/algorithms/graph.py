@@ -29,6 +29,7 @@ from ..config import (
 #current记录当前行动玩家。
 #explored只在半回合状态下记录首张探索行为。
 
+#========== 标准决策状态 ==========
 class RaceKey(NamedTuple):
     components: tuple
     scores: tuple
@@ -38,8 +39,9 @@ class RaceKey(NamedTuple):
     fatigue: int = 0
     rest: int = 0
     explored: bool = False
+    initial_limit: int = FATIGUE_INITIAL
 
-    #判断是否达到目标分数或牌桌耗尽
+    # 判断是否达到目标分数或牌桌耗尽
     @property
     def finished(self):
         return (
@@ -73,7 +75,8 @@ def race_layout(state, view):
         view.cycle,
         view.fatigue,
         view.rest,
-        view.first_explored
+        view.first_explored,
+        view.initial_limit
     )
 
     positions = defaultdict(list)
@@ -207,7 +210,7 @@ def settle_outcomes(key, parts, explored):
 
     limit = max(
         0,
-        FATIGUE_INITIAL-cycle//FATIGUE_INTERVAL
+        key.initial_limit-cycle//FATIGUE_INTERVAL
     )
 
     exhausted = limit == 0
@@ -257,7 +260,8 @@ def settle_outcomes(key, parts, explored):
         key.goal,
         cycle,
         fatigue,
-        rest
+        rest,
+        initial_limit = key.initial_limit
     )
 
     #终局不继续发动启示，也不切换行动方
